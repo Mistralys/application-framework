@@ -43,8 +43,6 @@ VERSION
 /tests/application/storage/class-cache/
 /tests/application/storage/cache/
 
-phpstan.result.txt
-phpstan-result.txt
 .phpunit.cache/test-results
 
 # AI Insights Ledger Temporary Files

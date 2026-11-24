@@ -147,8 +147,10 @@ Run PHPStan via Composer scripts — **never invoke `vendor/bin/phpstan` directl
 | Command | Purpose |
 |---|---|
 | `composer analyze` | Run PHPStan against the codebase |
-| `composer analyze-save` | Run PHPStan and write results to `phpstan-result.txt` |
+| `composer analyze-baseline` | Regenerate `phpstan-baseline.neon` |
 | `composer analyze-clear` | Clear the PHPStan result cache |
+
+`phpstan-baseline.neon` is committed and included from `phpstan.neon`; new PHPStan errors are fixed rather than baselined, so only run `composer analyze-baseline` when an error was fixed or the accepted state is deliberately changing.
 
 > **Warning:** `tests/phpstan/` contains only a bootstrap constants file (`constants.php`) consumed by `phpstan.neon`. It is **not** a PHPStan runner or CLI tooling directory. Never restore, create, or execute scripts from this folder — always use the Composer commands above.
 

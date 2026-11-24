@@ -154,7 +154,7 @@
       "Application\\Composer\\ComposerScripts::postCtxGenerate"
     ],
     "analyze": "php vendor/bin/phpstan analyse --configuration phpstan.neon --memory-limit=900M",
-    "analyze-save": "php vendor/bin/phpstan analyse --configuration phpstan.neon --memory-limit=900M > phpstan-result.txt || true",
+    "analyze-baseline": "php vendor/bin/phpstan analyse --configuration phpstan.neon --memory-limit=900M --generate-baseline phpstan-baseline.neon --allow-empty-baseline",
     "analyze-clear": "php vendor/bin/phpstan clear-result-cache",
     "test": "php vendor/bin/phpunit",
     "test-file": "php vendor/bin/phpunit --no-progress",
