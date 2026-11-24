@@ -12,6 +12,7 @@ namespace Connectors\Connector;
 
 use Application_Interfaces_Loggable;
 use Application_Traits_Loggable;
+use Connectors_Request;
 use Connectors_Request_Method;
 use Connectors_Request_URL;
 use Connectors_Response;
@@ -51,6 +52,41 @@ abstract class BaseConnectorMethod implements Application_Interfaces_Loggable
     abstract public function getHTTPMethod(): string;
 
     /**
+     * Overridable hook for method classes to specify the expected
+     * HTTP response codes for requests created by this method class.
+     * Empty by default, meaning the request's own defaults (the
+     * registry's or an override set on the request class) are used.
+     *
+     * The codes returned here are applied to the request via
+     * {@see \Connectors_Request::setExpectedResponseCodes()} in
+     * {@see self::createRequest()} and {@see self::createMethodRequest()}.
+     * A later `setExpectedResponseCodes()` call made directly on the
+     * returned request replaces the codes applied here.
+     *
+     * @return int[]
+     */
+    protected function getExpectedResponseCodes(): array
+    {
+        return array();
+    }
+
+    /**
+     * Applies this method class's {@see self::getExpectedResponseCodes()}
+     * hook to the given request, if it returns any codes.
+     *
+     * @param Connectors_Request $request
+     * @return void
+     */
+    private function applyExpectedResponseCodes(Connectors_Request $request): void
+    {
+        $codes = $this->getExpectedResponseCodes();
+
+        if (!empty($codes)) {
+            $request->setExpectedResponseCodes(...$codes);
+        }
+    }
+
+    /**
      * Creates a request instance configured for the type
      * of method.
      *
@@ -66,6 +102,8 @@ abstract class BaseConnectorMethod implements Application_Interfaces_Loggable
 
         $request->setHTTPMethod($this->getHTTPMethod());
 
+        $this->applyExpectedResponseCodes($request);
+
         return $request;
     }
 
@@ -78,6 +116,8 @@ abstract class BaseConnectorMethod implements Application_Interfaces_Loggable
         );
 
         $request->setHTTPMethod($this->getHTTPMethod());
+
+        $this->applyExpectedResponseCodes($request);
 
         return $request;
     }

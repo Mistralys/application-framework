@@ -1,0 +1,330 @@
+<?php
+/**
+ * @package Application Tests
+ * @subpackage Connectors
+ */
+
+declare(strict_types=1);
+
+namespace AppFrameworkTests\Connectors;
+
+use AppFrameworkTestClasses\ApplicationTestCase;
+use ArgumentCountError;
+use Connectors\Connector\ConnectorException;
+use Connectors\Connector\StubConnector;
+use Connectors\Request\HTTPMethod;
+use Connectors_Request;
+use Connectors_Request_URL;
+use HTTP_Request2;
+use HTTP_Request2_ConnectionException;
+use HTTP_Request2_LogicException;
+use HTTP_Request2_MessageException;
+use HTTP_Request2_Response;
+use PHPUnit\Framework\Attributes\DataProvider;
+use ReflectionProperty;
+use TestDriver\Connectors\RecordingRequest;
+
+/**
+ * Tests the transport-level behavior of {@see \Connectors_Request}:
+ * verifies that the `HTTP_Request2` instance built by `createRequest()`
+ * carries a configured body and POST data for the methods that are
+ * meant to support them, and never for `GET`.
+ *
+ * This file is shared with WP-004 (expected-codes assertions) and
+ * WP-005 (simulation/transport assertions). Each WP adds its own,
+ * disjoint test methods.
+ *
+ * @package Application Tests
+ * @subpackage Connectors
+ */
+class RequestSendingTest extends ApplicationTestCase
+{
+    public const BASE_ENDPOINT_URL = APP_URL . '/request-tests/endpoint-json-200.php';
+
+    /**
+     * @return array<int,array{0:string}>
+     */
+    public static function provideBodyCarryingMethods() : array
+    {
+        return array(
+            array(HTTPMethod::POST),
+            array(HTTPMethod::PUT),
+            array(HTTPMethod::PATCH),
+            array(HTTPMethod::DELETE)
+        );
+    }
+
+    #[DataProvider('provideBodyCarryingMethods')]
+    public function test_body_sentForWriteMethods(string $method) : void
+    {
+        $request = $this->createRequestInstance($method);
+        $request->setBody('{"foo":"bar"}');
+
+        $built = $request->exposeCreateRequest();
+
+        $this->assertSame('{"foo":"bar"}', $built->getBody());
+    }
+
+    #[DataProvider('provideBodyCarryingMethods')]
+    public function test_postData_sentForWriteMethods(string $method) : void
+    {
+        $request = $this->createRequestInstance($method, array('foo' => 'bar'));
+
+        $built = $request->exposeCreateRequest();
+
+        $this->assertSame(array('foo' => 'bar'), $this->getPostParams($built));
+    }
+
+    public function test_body_notSentForGET() : void
+    {
+        $request = $this->createRequestInstance(HTTPMethod::GET);
+        $request->setBody('{"foo":"bar"}');
+
+        $built = $request->exposeCreateRequest();
+
+        $this->assertSame('', $built->getBody());
+    }
+
+    public function test_postData_notSentForGET() : void
+    {
+        $request = $this->createRequestInstance(HTTPMethod::GET, array('foo' => 'bar'));
+
+        $built = $request->exposeCreateRequest();
+
+        $this->assertSame(array(), $this->getPostParams($built));
+    }
+
+    /**
+     * @return array<string,string>
+     */
+    private function getPostParams(HTTP_Request2 $request) : array
+    {
+        $ref = new ReflectionProperty($request, 'postParams');
+
+        return $ref->getValue($request);
+    }
+
+    public function test_setExpectedResponseCodes_rejectsInvalidResponse() : void
+    {
+        $request = $this->createRequestInstance(HTTPMethod::POST);
+        $request->setExpectedResponseCodes(201);
+
+        $response = $this->createCraftedResponse(200);
+
+        try {
+            $request->exposeCreateResponse($response);
+            $this->fail('Expected a ConnectorException to be thrown for status 200.');
+        } catch (ConnectorException $e) {
+            $this->assertSame(\Connectors_Request::ERROR_REQUEST_FAILED, $e->getCode());
+            $this->assertTrue($e->hasResponse());
+            $this->assertSame($response, $e->getResponse());
+        }
+    }
+
+    public function test_setExpectedResponseCodes_acceptsMatchingResponse() : void
+    {
+        $request = $this->createRequestInstance(HTTPMethod::POST);
+        $request->setExpectedResponseCodes(201);
+
+        $response = $this->createCraftedResponse(201);
+
+        $connectorResponse = $request->exposeCreateResponse($response);
+
+        $this->assertSame(201, $connectorResponse->getStatusCode());
+    }
+
+    public function test_setExpectedResponseCodes_requiresAtLeastOneCode() : void
+    {
+        $request = $this->createRequestInstance(HTTPMethod::POST);
+
+        // Simulates a caller spreading an empty, dynamically-built
+        // config array into the setter (e.g. `$request->setExpectedResponseCodes(...$configuredCodes)`
+        // where $configuredCodes happens to be empty). call_user_func_array()
+        // is used so PHPStan analyzes this as the dynamic invocation it
+        // represents, instead of a statically detectable argument-count
+        // mismatch: the point of this test is the runtime ArgumentCountError.
+        $codes = array();
+
+        $this->expectException(ArgumentCountError::class);
+
+        call_user_func_array(array($request, 'setExpectedResponseCodes'), $codes);
+    }
+
+    public function test_resetExpectedResponseCodes_restoresMethodDefaults() : void
+    {
+        $request = $this->createRequestInstance(HTTPMethod::POST);
+        $request->setExpectedResponseCodes(201);
+        $request->resetExpectedResponseCodes();
+
+        $this->assertSame(
+            HTTPMethod::getDefaultSuccessCodes(HTTPMethod::POST),
+            $request->getExpectedResponseCodes()
+        );
+    }
+
+    public function test_simulateResponse_usesFirstExpectedCode() : void
+    {
+        $request = $this->createRequestInstance(HTTPMethod::POST);
+        $request->setExpectedResponseCodes(201, 202);
+
+        $built = $request->exposeCreateRequest();
+        $response = $request->exposeSimulateResponse($built);
+
+        $this->assertSame(201, $response->getStatus());
+    }
+
+    // region: AC-01 — Live sends in simulation
+
+    public function test_getData_simulationWithoutLiveFlag_transportNotInvoked() : void
+    {
+        $connector = new StubConnector();
+        $connector->setSimulation(true);
+
+        $request = $this->createRecordingRequest($connector);
+
+        $request->getData();
+
+        $this->assertFalse($request->hasRecordedRequest());
+        $this->assertFalse($request->isLiveRequest());
+    }
+
+    public function test_getData_simulationWithLiveInSimulation_transportInvoked() : void
+    {
+        $connector = new StubConnector();
+        $connector->setSimulation(true);
+
+        $request = $this->createRecordingRequest($connector);
+        $request->setLiveInSimulation();
+
+        $request->getData();
+
+        $this->assertTrue($request->hasRecordedRequest());
+        $this->assertTrue($request->isLiveRequest());
+    }
+
+    public function test_getData_liveConnector_transportInvoked() : void
+    {
+        // StubConnector is not in simulation mode by default, so it
+        // is considered live without any flag being set.
+        $connector = new StubConnector();
+
+        $request = $this->createRecordingRequest($connector);
+
+        $request->getData();
+
+        $this->assertTrue($request->hasRecordedRequest());
+        $this->assertTrue($request->isLiveRequest());
+    }
+
+    // endregion
+
+    // region: AC-02 — Transport failures as ConnectorException
+
+    /**
+     * @return array<string,array{0:class-string}>
+     */
+    public static function provideTransportExceptionClasses() : array
+    {
+        return array(
+            'ConnectionException' => array(HTTP_Request2_ConnectionException::class),
+            'MessageException' => array(HTTP_Request2_MessageException::class)
+        );
+    }
+
+    /**
+     * @param class-string $exceptionClass
+     */
+    #[DataProvider('provideTransportExceptionClasses')]
+    public function test_getData_transportException_wrappedAsConnectorException(string $exceptionClass) : void
+    {
+        $connector = new StubConnector();
+        $request = $this->createRecordingRequest($connector);
+
+        $transportException = new $exceptionClass('Simulated transport failure');
+        $request->setExceptionToThrow($transportException);
+
+        try {
+            $request->getData();
+            $this->fail('Expected a ConnectorException to be thrown.');
+        } catch (ConnectorException $e) {
+            $this->assertSame(Connectors_Request::ERROR_TRANSPORT_FAILURE, $e->getCode());
+            $this->assertSame($transportException, $e->getPrevious());
+            $this->assertSame($request, $e->getRequest());
+        }
+    }
+
+    public function test_getData_logicException_propagatesUnwrapped() : void
+    {
+        $connector = new StubConnector();
+        $request = $this->createRecordingRequest($connector);
+
+        $logicException = new HTTP_Request2_LogicException('Simulated logic failure');
+        $request->setExceptionToThrow($logicException);
+
+        $this->expectException(HTTP_Request2_LogicException::class);
+
+        $request->getData();
+    }
+
+    // endregion
+
+    private function createRecordingRequest(StubConnector $connector) : RecordingRequest
+    {
+        $request = new RecordingRequest(
+            $connector,
+            self::BASE_ENDPOINT_URL
+        );
+
+        $request->setHTTPMethod(HTTPMethod::POST);
+
+        return $request;
+    }
+
+    private function createCraftedResponse(int $status) : HTTP_Request2_Response
+    {
+        return new HTTP_Request2_Response(
+            'HTTP/1.0 ' . $status . ' Test',
+            true,
+            self::BASE_ENDPOINT_URL
+        );
+    }
+
+    /**
+     * @param array<string,string> $postData
+     */
+    private function createRequestInstance(string $method, array $postData = array()) : RequestSendingTestRequest
+    {
+        $request = new RequestSendingTestRequest(
+            new StubConnector(),
+            self::BASE_ENDPOINT_URL,
+            $postData
+        );
+
+        $request->setHTTPMethod($method);
+
+        return $request;
+    }
+}
+
+/**
+ * Thin test subclass exposing the protected `createRequest()` method,
+ * so the body-delivery assertions above can inspect the built
+ * `HTTP_Request2` instance without sending an actual HTTP request.
+ */
+final class RequestSendingTestRequest extends Connectors_Request_URL
+{
+    public function exposeCreateRequest() : HTTP_Request2
+    {
+        return $this->createRequest();
+    }
+
+    public function exposeCreateResponse(HTTP_Request2_Response $response) : \Connectors_Response
+    {
+        return $this->createResponse($response);
+    }
+
+    public function exposeSimulateResponse(HTTP_Request2 $request) : HTTP_Request2_Response
+    {
+        return $this->simulateResponse($request);
+    }
+}

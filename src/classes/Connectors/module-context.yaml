@@ -5,9 +5,9 @@
 moduleMetaData:
   id: "connectors"
   label: "Connectors"
-  description: "Scaffold for building HTTP connector classes to access external APIs, supporting GET, POST, PUT, and DELETE methods."
+  description: "Scaffold for building HTTP connector classes to access external APIs, supporting GET, POST, PUT, PATCH, and DELETE methods."
   keywords:
-    - HTTP connector (base class for building typed REST API clients with GET/POST/PUT/DELETE support)
+    - HTTP connector (base class for building typed REST API clients with GET/POST/PUT/PATCH/DELETE support)
   relatedModules:
     - api
 

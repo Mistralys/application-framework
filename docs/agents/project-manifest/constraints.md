@@ -398,22 +398,30 @@ See [tests/application/assets/classes/TestDriver/Area/TestingScreen/CountryReque
 
 ---
 
-## PHPStan Baseline (`phpstan-result.txt`)
+## PHPStan Baseline (`phpstan-baseline.neon`)
 
 ### Rule
 
-**Any commit that changes the PHPStan error count must also update `phpstan-result.txt` in the
-same commit.** The file serves as a human-readable baseline snapshot of the current static-analysis
-state. When the count drifts, agents in subsequent sessions compare against a stale baseline and
-may incorrectly assess the static-analysis health of the codebase.
+`phpstan-baseline.neon` is committed at the repository root and included from `phpstan.neon`
+via its `includes:` block. It holds the static-analysis errors that were accepted as pre-existing
+at the time it was generated. **`composer analyze` must exit `0`**: PHPStan fails the build on any
+error that is not already listed in the baseline, so a new error introduced by a change surfaces
+immediately rather than silently inflating an error count nobody is comparing against.
 
-Regenerate with:
+**Never hand-edit `phpstan-baseline.neon`.** Regenerate it only via:
 
 ```
-composer analyze-save
+composer analyze-baseline
 ```
 
-This is equivalent to running `composer analyze` and writing the output to `phpstan-result.txt`.
+...and only when an error was fixed (shrinking the baseline) or the accepted state is being
+deliberately changed (e.g. a new, temporarily-tolerated error is being accepted). Review the
+resulting diff before committing — an unexpected addition to the baseline is a new error being
+suppressed rather than fixed.
+
+The baseline is **not** a place to put the suppressions this manifest already prohibits elsewhere
+(e.g. `trait.unused`, see above) — those rules apply regardless of whether the suppression is
+written in `phpstan.neon`'s `ignoreErrors:` or regenerated into `phpstan-baseline.neon`.
 
 ---
 
@@ -588,6 +596,26 @@ immediately afterward:
 Both `AdminScreenIndex::reload()` and `EventIndex::clearIndexCache()` refresh the
 *existing* singleton instance in place rather than resetting it — a caller already holding
 a reference to the singleton never ends up pointing at stale, detached data.
+
+---
+
+## Connectors
+
+- **Always send through `Connectors_Request`.** Connector code must never build
+  `HTTP_Request2` instances directly — all outgoing requests go through a
+  `Connectors_Request` subclass (e.g. `Connectors_Request_Method`,
+  `Connectors_Request_URL`), so method validation, body delivery, and response
+  code checks stay consistent across the codebase.
+- **Per-method facts live in the registry.** Which HTTP methods are supported,
+  whether a method carries a request body, and a method's default success
+  response codes are all defined in a single place:
+  `Connectors\Request\HTTPMethod`. Do not re-introduce a separate list of
+  supported methods, body-carrying methods, or default codes elsewhere.
+- **Transport failures are `ConnectorException`.** A failed send (e.g. a
+  connection error, timeout, or other transport-layer failure) surfaces as a
+  `Connectors\Connector\ConnectorException` with code `339009`, not a raw
+  `HTTP_Request2_Exception` — callers only need to catch the one exception
+  type.
 
 ---
 

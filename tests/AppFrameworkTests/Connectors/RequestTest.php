@@ -10,15 +10,20 @@ namespace AppFrameworkTests\Connectors;
 
 use Application_Exception;
 use AppUtils\ConvertHelper\JSONConverter;
+use Connectors\Connector\ConnectorException;
+use Connectors\Request\HTTPMethod;
 use Connectors\Response\ResponseEndpointError;
 use Connectors\Connector\StubConnector;
 use Connectors_Request;
 use Connectors_Request_Method;
 use Connectors_Request_URL;
 use Connectors_Response;
+use Connectors_ResponseCode;
 use HTTP_Request2;
+use HTTP_Request2_Adapter_Socket;
 use HTTP_Request2_Response;
 use AppFrameworkTestClasses\ApplicationTestCase;
+use Connectors\Request\Adapter\CurlAdapter;
 use PHPUnit\Framework\Attributes\Group;
 use function AppUtils\parseThrowable;
 
@@ -53,6 +58,26 @@ class RequestTest extends ApplicationTestCase
                 self::BASE_ENDPOINT_URL
             ))
                 ->useCURL()
+        );
+    }
+
+    /**
+     * The curl adapter mapping must resolve to the framework's own
+     * {@see CurlAdapter} subclass - not the stock PEAR
+     * `HTTP_Request2_Adapter_Curl` - since that subclass is what fixes
+     * the `PATCH`/`PUT`/`DELETE` body-delivery defects documented on
+     * its class docblock. The socket adapter mapping is unaffected.
+     */
+    public function test_adapterClasses_curlMapsToFrameworkSubclass() : void
+    {
+        $this->assertSame(
+            CurlAdapter::class,
+            Connectors_Request::ADAPTER_CLASSES[Connectors_Request::ADAPTER_CURL]
+        );
+
+        $this->assertSame(
+            HTTP_Request2_Adapter_Socket::class,
+            Connectors_Request::ADAPTER_CLASSES[Connectors_Request::ADAPTER_SOCKETS]
         );
     }
 
@@ -137,6 +162,101 @@ class RequestTest extends ApplicationTestCase
         $this->requestClass->setHTTPMethod(HTTP_Request2::METHOD_POST);
         $isValid = $this->requestClass->isValidResponseCode(300);
         $this->assertFalse($isValid, 'Method: POST Response Code:300');
+    }
+
+    public function test_setHTTPMethod_PATCH() : void
+    {
+        $this->requestClass->setHTTPMethod(HTTPMethod::PATCH);
+
+        $this->assertSame(HTTPMethod::PATCH, $this->requestClass->getHTTPMethod());
+        $this->assertTrue($this->requestClass->isPATCH());
+    }
+
+    public function test_setHTTPMethod_unsupported() : void
+    {
+        try {
+            $this->requestClass->setHTTPMethod('TRACE');
+            $this->fail('Expected a ConnectorException to be thrown.');
+        } catch (ConnectorException $e) {
+            $this->assertSame(Connectors_Request::ERROR_INVALID_METHOD, $e->getCode());
+
+            foreach (HTTPMethod::getAll() as $method) {
+                $this->assertStringContainsString($method, $e->getDetails());
+            }
+        }
+    }
+
+    public function test_makeHelpers() : void
+    {
+        $this->requestClass->makeGET();
+        $this->assertTrue($this->requestClass->isGET());
+
+        $this->requestClass->makePOST();
+        $this->assertTrue($this->requestClass->isPOST());
+
+        $this->requestClass->makePUT();
+        $this->assertTrue($this->requestClass->isPUT());
+
+        $this->requestClass->makePATCH();
+        $this->assertTrue($this->requestClass->isPATCH());
+
+        $this->requestClass->makeDELETE();
+        $this->assertTrue($this->requestClass->isDELETE());
+    }
+
+    public function test_getCodesByMethod_defaultsFromRegistry() : void
+    {
+        $this->assertSame(
+            HTTPMethod::getDefaultSuccessCodes(HTTPMethod::PATCH),
+            $this->requestClass->getCodesByMethod(HTTPMethod::PATCH)
+        );
+
+        $this->assertSame(
+            HTTPMethod::getDefaultSuccessCodes(HTTPMethod::DELETE),
+            $this->requestClass->getCodesByMethod(HTTPMethod::DELETE)
+        );
+    }
+
+    public function test_getCodesByMethod_overrideTakesPrecedence() : void
+    {
+        $request = new class(new StubConnector(), self::BASE_ENDPOINT_URL) extends Connectors_Request_URL {
+            protected array $codesByMethod = array(
+                HTTPMethod::PATCH => array(Connectors_ResponseCode::HTTP_IM_USED)
+            );
+        };
+
+        $this->assertSame(
+            array(Connectors_ResponseCode::HTTP_IM_USED),
+            $request->getCodesByMethod(HTTPMethod::PATCH)
+        );
+
+        // Methods without an override still fall back to the registry.
+        $this->assertSame(
+            HTTPMethod::getDefaultSuccessCodes(HTTPMethod::GET),
+            $request->getCodesByMethod(HTTPMethod::GET)
+        );
+    }
+
+    public function test_getCacheHash_differsByBody() : void
+    {
+        $requestA = $this->createTestMethodRequest();
+        $requestA->setBody('body-a');
+
+        $requestB = $this->createTestMethodRequest();
+        $requestB->setBody('body-b');
+
+        $this->assertNotSame($requestA->getCacheHash(), $requestB->getCacheHash());
+    }
+
+    public function test_getCacheHash_differsByExpectedResponseCodes() : void
+    {
+        $requestA = $this->createTestMethodRequest();
+        $requestA->setExpectedResponseCodes(200);
+
+        $requestB = $this->createTestMethodRequest();
+        $requestB->setExpectedResponseCodes(201);
+
+        $this->assertNotSame($requestA->getCacheHash(), $requestB->getCacheHash());
     }
 
     public function test_endpointSuccess() : void

@@ -44,6 +44,10 @@ class RequestSerializer
     public const string REQUEST_TYPE_URL = 'URL';
     public const string KEY_REQUEST_TYPE = 'requestType';
     public const string REQUEST_TYPE_METHOD = 'Method';
+    public const string KEY_BODY = 'body';
+    public const string KEY_EXPECTED_CODES = 'expectedCodes';
+    public const string KEY_METHOD_NAME = 'methodName';
+    public const string KEY_METHOD_VAR = 'methodVar';
 
     /**
      * @param Connectors_Request $request
@@ -54,7 +58,7 @@ class RequestSerializer
      */
     public static function serialize(Connectors_Request $request) : string
     {
-        return JSONConverter::var2json(array(
+        $data = array(
             self::KEY_REQUEST_TYPE => self::resolveRequestType($request),
             self::KEY_CONNECTOR_ID => $request->getConnector()->getID(),
             self::KEY_URL => $request->getBaseURL(),
@@ -63,8 +67,22 @@ class RequestSerializer
             self::KEY_GET_DATA => $request->getGetData(),
             self::KEY_HEADERS => $request->getHeaders(),
             self::KEY_TIMEOUT => $request->getTimeout(),
-            self::KEY_HTTP_METHOD => $request->getHTTPMethod()
-        ));
+            self::KEY_HTTP_METHOD => $request->getHTTPMethod(),
+            self::KEY_BODY => $request->getConfiguredBody(),
+            // Only the explicit per-request override is persisted, never the
+            // resolved effective list: baking the method/registry defaults in
+            // force at serialization time would freeze them into the cache,
+            // ignoring any later change to those defaults on restore.
+            self::KEY_EXPECTED_CODES => $request->getExpectedResponseCodesOverride() ?? array()
+        );
+
+        if($request instanceof Connectors_Request_Method)
+        {
+            $data[self::KEY_METHOD_NAME] = $request->getMethod();
+            $data[self::KEY_METHOD_VAR] = $request->getMethodVar();
+        }
+
+        return JSONConverter::var2json($data);
     }
 
     public static function resolveRequestType(Connectors_Request $request) : string
@@ -134,14 +152,32 @@ class RequestSerializer
 
         if($type === self::REQUEST_TYPE_METHOD)
         {
+            // Older payloads were created before the API method name was
+            // persisted, and had the HTTP method (e.g. "POST") passed as
+            // the constructor's method-name argument instead - always the
+            // wrong value. Rather than restoring a request that silently
+            // calls the wrong API method, the cache entry is discarded,
+            // the same as the missing-type branch above.
+            if(!$data->keyExists(self::KEY_METHOD_NAME))
+            {
+                AppFactory::createLogger()->logError(
+                    'Cannot use connector cache, the cached method request data for connector [%s] has no API method name stored (pre-upgrade cache entry).',
+                    $connectorID
+                );
+
+                return null;
+            }
+
             $request = new Connectors_Request_Method(
                 $connector,
                 $data->getString(self::KEY_URL),
-                $data->getString(self::KEY_HTTP_METHOD),
+                $data->getString(self::KEY_METHOD_NAME),
                 $data->getArray(self::KEY_POST_DATA),
                 $data->getArray(self::KEY_GET_DATA),
                 $data->getString(self::KEY_ID)
             );
+
+            $request->setMethodVar($data->getString(self::KEY_METHOD_VAR) ?: 'method');
         }
         else if($type === self::REQUEST_TYPE_URL)
         {
@@ -175,6 +211,14 @@ class RequestSerializer
 
         $request->setTimeout($data->getInt(self::KEY_TIMEOUT));
         $request->setHTTPMethod($data->getString(self::KEY_HTTP_METHOD));
+        $request->setBody($data->getString(self::KEY_BODY));
+
+        $expectedCodes = array_map('intval', $data->getArray(self::KEY_EXPECTED_CODES));
+
+        if(!empty($expectedCodes))
+        {
+            $request->setExpectedResponseCodes(...$expectedCodes);
+        }
 
         return $request;
     }

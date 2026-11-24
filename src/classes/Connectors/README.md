@@ -4,7 +4,7 @@
 
 The Connectors module contains classes that can be used to access
 external systems over HTTP. They support the typical HTTP methods
-like GET, POST, PUT and DELETE methods.
+GET, POST, PUT, PATCH and DELETE.
 
 ## Working Principle
 
@@ -96,6 +96,7 @@ There are abstract base classes or each HTTP method:
 - [GET](/src/classes/Connectors/Connector/Method/Get.php)
 - [POST](/src/classes/Connectors/Connector/Method/Post.php)
 - [PUT](/src/classes/Connectors/Connector/Method/Put.php)
+- [PATCH](/src/classes/Connectors/Connector/Method/BasePatchMethod.php) (`Connectors\Connector\Method\BasePatchMethod`)
 
 ```php
 class GetProductsMethod extends Connectors_Connector_Method_Get
@@ -114,6 +115,196 @@ class GetProductsMethod extends Connectors_Connector_Method_Get
 }
 ```
 
+
+## Request Bodies
+
+`POST`, `PUT`, `PATCH` and `DELETE` requests may carry a request
+body; `GET` requests never do. Whether a method allows a body is
+defined centrally in `Connectors\Request\HTTPMethod::allowsBody()`,
+and `Connectors_Request::createRequest()` consults it when building
+the outgoing `HTTP_Request2` instance.
+
+To send a JSON body, use `setBodyJSON()`, which also sets the
+`Content-Type` header to `application/json`:
+
+```php
+$request
+    ->makePATCH()
+    ->setBodyJSON(array('name' => 'New name'));
+```
+
+For a vendor-specific media type, call `setContentType()` after
+`setBodyJSON()` or `setBody()` to override the header:
+
+```php
+$request
+    ->makePATCH()
+    ->setBodyJSON($data)
+    ->setContentType('application/vnd.acme.v2+json');
+```
+
+## Expected Response Codes
+
+Each HTTP method has a default list of response codes considered
+successful, defined centrally in `Connectors\Request\HTTPMethod::getDefaultSuccessCodes()`.
+A response carrying any other code is turned into a `ConnectorException`
+(`Connectors_Request::ERROR_REQUEST_FAILED`), with the HTTP response
+attached via `ConnectorException::getResponse()`.
+
+There are four levels of precedence, from the most specific to the
+most general:
+
+1. A per-request override set with `setExpectedResponseCodes()`.
+2. A method-class override, set via the `getExpectedResponseCodes()`
+   hook in `BaseConnectorMethod` and applied automatically to the
+   request returned by `createRequest()`/`createMethodRequest()`.
+3. A request-class override, set in the `$codesByMethod` property
+   (see `Connectors_Request::getCodesByMethod()`).
+4. The registry's own defaults.
+
+```php
+// Per-request override: replaces every other level for this request only.
+$request->setExpectedResponseCodes(201);
+
+// A later call always wins over a method class's hook.
+$request->setExpectedResponseCodes(201, 202);
+
+// Reverts to whatever the method class / registry would otherwise provide -
+// never back to a value set by the method class's getExpectedResponseCodes() hook.
+$request->resetExpectedResponseCodes();
+
+// Retrieves the effective list, after all precedence levels are resolved.
+$request->getExpectedResponseCodes();
+```
+
+A method class opts into its own expected codes by overriding the
+protected hook:
+
+```php
+class CreateProductMethod extends Connectors_Connector_Method_Post
+{
+    protected function getExpectedResponseCodes() : array
+    {
+        return array(201);
+    }
+}
+```
+
+`setExpectedResponseCodes()` requires at least one code: spreading an
+empty array into it raises an `ArgumentCountError` rather than silently
+leaving the looser defaults in place.
+
+The effective expected response codes are part of the data used to
+compute a request's cache hash (`Connectors_Request::getCacheHash()`),
+so changing them for an otherwise identical request is treated as a
+different request for caching purposes.
+
+## Simulation Mode
+
+When a connector is in simulation mode (`BaseConnector::setSimulation()`),
+`Connectors_Request::getData()` does not reach the network by default: it
+returns a simulated response instead, built from the first code in
+`getExpectedResponseCodes()` (see `Connectors_Request::simulateResponse()`).
+A connector method can still send a live request while simulating by
+checking `isLiveRequestsEnabled()` itself and skipping the call entirely -
+this is a method-level decision, since the same connector's read methods
+and write methods often need different behavior while simulating.
+
+A single request can be forced to go out live, regardless of the
+connector's simulation state, with `setLiveInSimulation()`:
+
+```php
+$request = $this->createMethodRequest('products/create', $data);
+$request->setLiveInSimulation();
+
+$response = $request->getData();
+```
+
+`Connectors_Request::isLiveRequest()` reports the effective state: `true`
+either because `setLiveInSimulation()` was used, or because the connector
+itself already has live requests enabled (outside simulation, or via the
+`live-requests=yes` request parameter while simulating).
+
+## Transport Failures
+
+A failure in the HTTP transport layer itself - an unreachable host, a
+connection timeout, or a malformed response - is converted into a
+`ConnectorException` with the code `Connectors_Request::ERROR_TRANSPORT_FAILURE`.
+The original PEAR exception (`HTTP_Request2_ConnectionException` or
+`HTTP_Request2_MessageException`) is available as `getPrevious()`, and the
+request that failed is attached via `getRequest()`:
+
+```php
+try {
+    $response = $request->getData();
+} catch (ConnectorException $e) {
+    if ($e->getCode() === Connectors_Request::ERROR_TRANSPORT_FAILURE) {
+        // The request never reached, or never got a usable response from, the remote API.
+    }
+}
+```
+
+Only the two transport-level exceptions above are wrapped. A
+`HTTP_Request2_LogicException` or `HTTP_Request2_NotImplementedException`
+indicates a misuse of the `HTTP_Request2` API rather than a connector
+failure, and propagates unchanged - as does any other throwable.
+
+## HTTP Adapters
+
+Requests are sent via one of two `HTTP_Request2` transport adapters,
+selected with `useCURL()` (the default) or `useSockets()`:
+
+```php
+$request->useCURL();
+$request->useSockets();
+```
+
+curl is the default, via the framework's own `Connectors\Request\Adapter\CurlAdapter`
+- not the stock PEAR `HTTP_Request2_Adapter_Curl` - which fixes two transport
+defects present in the upstream adapter that affect every body-carrying
+method besides `POST`: a `PATCH` (or `DELETE`, or any other custom-verb)
+request with a body would otherwise hang and eventually time out, and a
+`PUT` request with a body would otherwise send both `Transfer-Encoding: chunked`
+and a `Content-Length` header, which is invalid per RFC 9112 §6.3. See
+`CurlAdapter`'s class docblock for the full root-cause analysis. The
+socket adapter (`HTTP_Request2_Adapter_Socket`) was never affected by
+either defect, and remains available as an alternative transport.
+
+## Writes With a Vendor Media Type
+
+Combining a `BasePatchMethod` subclass with a JSON body, a vendor-specific
+media type, and a narrowed set of expected response codes covers a typical
+write endpoint:
+
+```php
+use Connectors\Connector\Method\BasePatchMethod;
+
+class UpdateProductMethod extends BasePatchMethod
+{
+    public const string REQUEST_METHOD_NAME = 'UpdateProduct';
+
+    public function getID(): string
+    {
+        return self::REQUEST_METHOD_NAME;
+    }
+
+    protected function getExpectedResponseCodes() : array
+    {
+        return array(200);
+    }
+
+    public function updateProduct(string $id, array $data) : Connectors_Response
+    {
+        $request = $this->createRequest('products/' . $id);
+
+        $request
+            ->setBodyJSON($data)
+            ->setContentType('application/vnd.acme.v2+json');
+
+        return $this->executeRequest($request);
+    }
+}
+```
 
 ## Connector Factory
 

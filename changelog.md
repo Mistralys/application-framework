@@ -1,5 +1,54 @@
 # Application Framework Changelog
 
+## v7.9.0 - **WIP; UNRELEASED** (Breaking-XS)
+
+- Tooling: PHPStan analysis now uses a native baseline file instead of a generated result dump.
+- Connectors: Request bodies are now sent for PATCH and DELETE requests as well as PUT and POST.
+- Connectors: Expected response codes can now be overridden per request and per method class.
+- Connectors: Live requests in simulation can be forced per-request with `setLiveInSimulation()`.
+- Connectors: Transport failures are now surfaced as `ConnectorException`.
+- Connectors: `PATCH` support and `BasePatchMethod`.
+- Connectors: The curl adapter now delivers bodies for `PATCH`, `DELETE` and other custom methods, and no longer sends chunked `PUT`s with a `Content-Length` header.
+- Connectors: The request cache key now also covers the configured body and the effective expected response codes.
+- Connectors: Request serialization now keeps the configured body, expected response codes, and - for method requests - the API method name and `methodVar`.
+
+### Breaking Changes
+
+The `composer analyze-save` script has been removed; use `composer analyze-baseline` instead to
+generate the PHPStan baseline file.
+
+The request cache hash (`Connectors_Request::getCacheHash()`) now also covers the configured body
+and the effective expected response codes, in addition to the data it already covered. Any cache
+entry keyed by the old hash is treated as a cache miss once, since its cached entry no longer
+matches the new key.
+
+A cached method request (`Connectors_Request_Method`) serialized with an older version of this
+framework has its real API method name restored as the raw HTTP method name instead - a
+pre-existing bug. Such a cache entry is now discarded on restore (returning `null`) rather than
+restored with the wrong method name, so it is re-fetched once instead of silently calling the
+wrong endpoint.
+
+A configured `DELETE` request body is now sent. Previously, `Connectors_Request` only forwarded a
+body and POST data for `PUT` and `POST`; any body configured on a `DELETE` request was silently
+dropped. A connector relying on that behavior to configure, but not actually send, a `DELETE` body
+will now send it.
+
+`Connectors_Connector_Method_Get::getValidResponseCodes()` is removed. It was untyped, unused by
+any part of the framework, and superseded by the new `getExpectedResponseCodes()` hook on
+`BaseConnectorMethod`.
+
+A transport-level failure while sending a request (`HTTP_Request2_ConnectionException` or
+`HTTP_Request2_MessageException`) is now wrapped and re-thrown as `ConnectorException` with code
+`339009`, instead of propagating as the raw PEAR exception. Code that specifically caught either
+PEAR exception type around `Connectors_Request::getData()` must now catch `ConnectorException`
+and check `getCode() === Connectors_Request::ERROR_TRANSPORT_FAILURE` instead.
+
+`Connectors_Request::ADAPTER_CLASSES[Connectors_Request::ADAPTER_CURL]` now resolves to the
+framework's own `Connectors\Request\Adapter\CurlAdapter`, instead of the stock PEAR
+`HTTP_Request2_Adapter_Curl`. Code relying on the stock class specifically (e.g. via
+`instanceof HTTP_Request2_Adapter_Curl` checks) should account for the subclass; `CurlAdapter`
+remains a drop-in `HTTP_Request2_Adapter_Curl` for every other purpose.
+
 ## v7.8.0 - Conditional API Parameter Rule
 
 - API: Added a rule rejecting a parameter unless another has an allowed value (error 183602).

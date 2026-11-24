@@ -22,9 +22,4 @@ abstract class Connectors_Connector_Method_Get extends BaseConnectorMethod
     {
         return HTTP_Request2::METHOD_GET;
     }
-    
-    public function getValidResponseCodes()
-    {
-        return array(200);
-    }
 }

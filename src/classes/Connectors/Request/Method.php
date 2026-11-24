@@ -59,7 +59,16 @@ class Connectors_Request_Method extends Connectors_Request
         $this->methodVar = $varName;
         return $this;
     }
-    
+
+    /**
+     * @return string
+     */
+    public function getMethodVar() : string
+    {
+        return $this->methodVar;
+    }
+
+
     public function getData() : Connectors_Response
     {
         $this->log(sprintf('Method: [%s]', $this->method));
