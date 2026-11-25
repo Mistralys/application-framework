@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace AppFrameworkTests\Connectors;
 
 use AppFrameworkTestClasses\ApplicationTestCase;
-use Connectors;
+use Connectors\Connectors;
 use TestDriver\Connectors\InternalAjaxConnector;
 
 final class GeneralConnectorTest extends ApplicationTestCase

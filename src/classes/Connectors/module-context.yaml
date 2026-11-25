@@ -8,6 +8,8 @@ moduleMetaData:
   description: "Scaffold for building HTTP connector classes to access external APIs, supporting GET, POST, PUT, PATCH, and DELETE methods."
   keywords:
     - HTTP connector (base class for building typed REST API clients with GET/POST/PUT/PATCH/DELETE support)
+    - problem details (RFC 9457 ProblemDetail parsing, accessible from ConnectorResponse and ConnectorException)
+    - TLS verification (secure-by-default certificate checks, per-request override and CA file)
   relatedModules:
     - api
 

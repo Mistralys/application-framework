@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Connectors\Response;
 
 use AppUtils\ThrowableInfo;
-use Connectors_Response;
 
 class ResponseEndpointError extends ResponseError
 {
@@ -18,11 +17,11 @@ class ResponseEndpointError extends ResponseError
             sprintf(
                 'The error returned by [$response->%1$s()] will be an instance of %2$s. '.PHP_EOL.
                 'Use the error\'s [%3$s()] method to get the endpoint error details. ',
-                array(Connectors_Response::class, 'getError')[1],
+                array(ConnectorResponse::class, 'getError')[1],
                 self::class,
                 array(self::class, 'getEndpointError')[1]
             ),
-            Connectors_Response::RETURNCODE_ERROR_RESPONSE
+            ConnectorResponse::RETURNCODE_ERROR_RESPONSE
         );
 
         $this->endpointError = new ResponseError(

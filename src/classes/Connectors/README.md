@@ -22,6 +22,12 @@ this folder `Connectors`.
 The connector class should use namespaces and be called 
 `{SERVICE}Connector`, so for example, `ProductsConnector`.
 
+**Legacy short IDs:** `Connectors::createConnector()` and
+`Connectors::connectorExists()` also accept a short connector ID, which
+is resolved to a class named `Connectors_Connector_{ID}`. This lookup
+prefix is kept on purpose, to serve consumer classes that the framework
+does not own; it is the only place where the underscore naming survives.
+
 ### Extending the Connector class
 
 All connectors must extend the abstract base connector class:
@@ -92,14 +98,17 @@ of setting up connectors.
 
 There are abstract base classes or each HTTP method:
 
-- [DELETE](/src/classes/Connectors/Connector/Method/Delete.php)
-- [GET](/src/classes/Connectors/Connector/Method/Get.php)
-- [POST](/src/classes/Connectors/Connector/Method/Post.php)
-- [PUT](/src/classes/Connectors/Connector/Method/Put.php)
+- [DELETE](/src/classes/Connectors/Connector/Method/BaseDeleteMethod.php) (`Connectors\Connector\Method\BaseDeleteMethod`)
+- [GET](/src/classes/Connectors/Connector/Method/BaseGetMethod.php) (`Connectors\Connector\Method\BaseGetMethod`)
+- [POST](/src/classes/Connectors/Connector/Method/BasePostMethod.php) (`Connectors\Connector\Method\BasePostMethod`)
+- [PUT](/src/classes/Connectors/Connector/Method/BasePutMethod.php) (`Connectors\Connector\Method\BasePutMethod`)
 - [PATCH](/src/classes/Connectors/Connector/Method/BasePatchMethod.php) (`Connectors\Connector\Method\BasePatchMethod`)
 
 ```php
-class GetProductsMethod extends Connectors_Connector_Method_Get
+use Connectors\Connector\Method\BaseGetMethod;
+use Connectors\Response\ConnectorResponse;
+
+class GetProductsMethod extends BaseGetMethod
 {
     public const string REQUEST_METHOD_NAME = 'GetProducts';
 
@@ -108,7 +117,7 @@ class GetProductsMethod extends Connectors_Connector_Method_Get
         return self::REQUEST_METHOD_NAME;
     }
 
-    public function fetchProducts() : Connectors_Response
+    public function fetchProducts() : ConnectorResponse
     {
         return $this->createMethodRequest('products/get-all')->getData();
     }
@@ -121,7 +130,7 @@ class GetProductsMethod extends Connectors_Connector_Method_Get
 `POST`, `PUT`, `PATCH` and `DELETE` requests may carry a request
 body; `GET` requests never do. Whether a method allows a body is
 defined centrally in `Connectors\Request\HTTPMethod::allowsBody()`,
-and `Connectors_Request::createRequest()` consults it when building
+and `Connectors\Request\BaseRequest::createRequest()` consults it when building
 the outgoing `HTTP_Request2` instance.
 
 To send a JSON body, use `setBodyJSON()`, which also sets the
@@ -148,7 +157,7 @@ $request
 Each HTTP method has a default list of response codes considered
 successful, defined centrally in `Connectors\Request\HTTPMethod::getDefaultSuccessCodes()`.
 A response carrying any other code is turned into a `ConnectorException`
-(`Connectors_Request::ERROR_REQUEST_FAILED`), with the HTTP response
+(`Connectors\Request\BaseRequest::ERROR_REQUEST_FAILED`), with the HTTP response
 attached via `ConnectorException::getResponse()`.
 
 There are four levels of precedence, from the most specific to the
@@ -159,7 +168,7 @@ most general:
    hook in `BaseConnectorMethod` and applied automatically to the
    request returned by `createRequest()`/`createMethodRequest()`.
 3. A request-class override, set in the `$codesByMethod` property
-   (see `Connectors_Request::getCodesByMethod()`).
+   (see `Connectors\Request\BaseRequest::getCodesByMethod()`).
 4. The registry's own defaults.
 
 ```php
@@ -181,7 +190,9 @@ A method class opts into its own expected codes by overriding the
 protected hook:
 
 ```php
-class CreateProductMethod extends Connectors_Connector_Method_Post
+use Connectors\Connector\Method\BasePostMethod;
+
+class CreateProductMethod extends BasePostMethod
 {
     protected function getExpectedResponseCodes() : array
     {
@@ -195,16 +206,16 @@ empty array into it raises an `ArgumentCountError` rather than silently
 leaving the looser defaults in place.
 
 The effective expected response codes are part of the data used to
-compute a request's cache hash (`Connectors_Request::getCacheHash()`),
+compute a request's cache hash (`Connectors\Request\BaseRequest::getCacheHash()`),
 so changing them for an otherwise identical request is treated as a
 different request for caching purposes.
 
 ## Simulation Mode
 
 When a connector is in simulation mode (`BaseConnector::setSimulation()`),
-`Connectors_Request::getData()` does not reach the network by default: it
+`Connectors\Request\BaseRequest::getData()` does not reach the network by default: it
 returns a simulated response instead, built from the first code in
-`getExpectedResponseCodes()` (see `Connectors_Request::simulateResponse()`).
+`getExpectedResponseCodes()` (see `Connectors\Request\BaseRequest::simulateResponse()`).
 A connector method can still send a live request while simulating by
 checking `isLiveRequestsEnabled()` itself and skipping the call entirely -
 this is a method-level decision, since the same connector's read methods
@@ -220,7 +231,7 @@ $request->setLiveInSimulation();
 $response = $request->getData();
 ```
 
-`Connectors_Request::isLiveRequest()` reports the effective state: `true`
+`Connectors\Request\BaseRequest::isLiveRequest()` reports the effective state: `true`
 either because `setLiveInSimulation()` was used, or because the connector
 itself already has live requests enabled (outside simulation, or via the
 `live-requests=yes` request parameter while simulating).
@@ -229,20 +240,27 @@ itself already has live requests enabled (outside simulation, or via the
 
 A failure in the HTTP transport layer itself - an unreachable host, a
 connection timeout, or a malformed response - is converted into a
-`ConnectorException` with the code `Connectors_Request::ERROR_TRANSPORT_FAILURE`.
+`ConnectorException` with the code `Connectors\Request\BaseRequest::ERROR_TRANSPORT_FAILURE`.
 The original PEAR exception (`HTTP_Request2_ConnectionException` or
 `HTTP_Request2_MessageException`) is available as `getPrevious()`, and the
 request that failed is attached via `getRequest()`:
 
 ```php
+use Connectors\Request\BaseRequest;
+
 try {
     $response = $request->getData();
 } catch (ConnectorException $e) {
-    if ($e->getCode() === Connectors_Request::ERROR_TRANSPORT_FAILURE) {
+    if ($e->getCode() === BaseRequest::ERROR_TRANSPORT_FAILURE) {
         // The request never reached, or never got a usable response from, the remote API.
     }
 }
 ```
+
+The time spent before the failure is still available afterwards via
+`getTimeTaken()`, and is also part of the exception's developer info.
+Accessors that need an actual response (such as the response itself)
+still throw `ERROR_NO_REQUEST_SENT_YET` after a transport failure.
 
 Only the two transport-level exceptions above are wrapped. A
 `HTTP_Request2_LogicException` or `HTTP_Request2_NotImplementedException`
@@ -270,6 +288,29 @@ and a `Content-Length` header, which is invalid per RFC 9112 §6.3. See
 socket adapter (`HTTP_Request2_Adapter_Socket`) was never affected by
 either defect, and remains available as an alternative transport.
 
+### Keeping the curl workaround effective
+
+`CurlAdapter` depends on three upstream members of `pear/http_request2`: the
+protected `createCurlHandle()` hook of `HTTP_Request2_Adapter_Curl`, and the
+protected `contentLength` and `request` properties. The Composer constraint
+(`^v2.5.1`) lets a routine `composer update` bring in a newer release, which
+can go two ways:
+
+- **Upstream fixes the defects with the same cURL options:** the override
+  re-sets identical values and stays harmless.
+- **Upstream switches custom-method bodies to `CURLOPT_POSTFIELDS`:** the
+  forced upload mode (`CURLOPT_UPLOAD`) then conflicts with it. Only the
+  live request matrix detects this.
+
+Protection is two-fold. `CurlAdapterUpstreamContractTest` (default suite, no
+network) fails if a renamed or removed upstream member would silently disable
+the override. The process rule: run `composer test-group -- live-http` after
+every `pear/http_request2` update, before committing the lock file.
+
+Retirement criterion: `CurlAdapter` can be retired once
+`RequestMethodsLiveHTTPTest` passes with the stock adapter, by temporarily
+pointing `ADAPTER_CLASSES[ADAPTER_CURL]` at `HTTP_Request2_Adapter_Curl`.
+
 ## Writes With a Vendor Media Type
 
 Combining a `BasePatchMethod` subclass with a JSON body, a vendor-specific
@@ -278,6 +319,7 @@ write endpoint:
 
 ```php
 use Connectors\Connector\Method\BasePatchMethod;
+use Connectors\Response\ConnectorResponse;
 
 class UpdateProductMethod extends BasePatchMethod
 {
@@ -293,7 +335,7 @@ class UpdateProductMethod extends BasePatchMethod
         return array(200);
     }
 
-    public function updateProduct(string $id, array $data) : Connectors_Response
+    public function updateProduct(string $id, array $data) : ConnectorResponse
     {
         $request = $this->createRequest('products/' . $id);
 
@@ -308,9 +350,11 @@ class UpdateProductMethod extends BasePatchMethod
 
 ## Connector Factory
 
-The `Connectors` class acts as a factory for connector classes.
+The `Connectors\Connectors` class acts as a factory for connector classes.
 
 ```php
+use Connectors\Connectors;
+
 $connector = Connectors::createConnector(MyConnector::class);
 
 // Constructor arguments can be passed as an indexed array
@@ -320,8 +364,73 @@ $connectorWithArgs = Connectors::createConnector(MyConnector::class, array('argu
 ### Checking if a connector exists
 
 ```php
+use Connectors\Connectors;
+
 Connectors::connectorExists()
 ```
+
+## Problem Details (RFC 9457)
+
+`Connectors\Response\ProblemDetail` is an immutable value object for
+[RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem documents.
+
+**Detection rules:** a response with the media type `application/problem+json`
+accepts any JSON object. For other media types (e.g. plain `application/json`,
+as sent by CoMa and Pigeon), the JSON object must have a non-empty string
+`type` or `title` member. Anything else is not a problem and yields `null`.
+
+**Access:**
+
+```php
+// From a response, when handling the status yourself
+$problem = $response->getProblemDetail(); // ?ProblemDetail, parsed once and cached
+$response->hasProblemDetail();
+
+// From the exception thrown by getData() on an unexpected status (code 339002)
+try {
+    $request->getData();
+} catch (ConnectorException $e) {
+    if ($e->hasProblemDetail() && $e->getProblemDetail()->hasProblemType('unknown-template')) {
+        echo $e->getProblemDetail()->getUserMessage();
+    }
+}
+```
+
+The exception resolves the problem from its attached raw response first, then
+from its attached `ConnectorResponse`. `hasProblemType($slug)` matches the full
+type or the part after the last `:` or `/`; `getUserMessage()` combines title
+and detail.
+
+## TLS Verification
+
+Requests verify the server's TLS certificate and host name by default
+(Breaking-L change since v7.9.0; previously verification was always off).
+The policy is handled by `Connectors\Request\TLSSettings`.
+
+**App settings** (in `config-local.php` or via the config class):
+
+```php
+$config->setConnectorsTLSVerify(false);              // Disable verification globally
+$config->setConnectorsTLSCAFile('/path/to/ca.pem');  // Custom CA bundle
+```
+
+**Per-request override**, in either direction:
+
+```php
+$request->setTLSVerification(false); // Overrides the app setting
+$request->resetTLSVerification();    // Back to the app setting
+$request->setTLSCAFile('/path/to/ca.pem');
+$request->resetTLSCAFile();
+```
+
+One flag controls both peer and host verification. A configured CA file that
+does not exist or is not readable fails building the request with a
+`ConnectorException` with code `339010`
+(`BaseRequest::ERROR_TLS_CA_FILE_NOT_FOUND`). The effective policy is part of
+the request cache hash and is serialized as per-request overrides only.
+
+Preferred fix for servers with a private CA: configure the CA file rather than
+disabling verification.
 
 ## Configuring a Proxy Server
 
@@ -337,3 +446,8 @@ $proxy = new \Connectors\ProxyConfiguration(
 );
 ```
 
+## Migrating from legacy class names
+
+Since v7.9.0, all former `Connectors_*` classes live in the `Connectors`
+namespace. A Rector config and class map to migrate consuming projects
+are shipped in [`tools/rector/`](/tools/rector/README.md).

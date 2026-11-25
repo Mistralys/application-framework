@@ -2,7 +2,7 @@
 
 Canonical "Source of Truth" for AI agent sessions working with the Application Framework codebase.
 
-> **Important:** Due to the size of this codebase (1,545+ class files), a single monolithic manifest
+> **Important:** Due to the size of this codebase (1,645+ class files), a single monolithic manifest
 > cannot cover the full API surface and data flows. This manifest handles **cross-cutting concerns**
 > (conventions, testing, orientation). Module-specific architecture and API documentation is maintained
 > separately in the `/.context/` folder via the CTX Generator — see the Context Documentation section below.

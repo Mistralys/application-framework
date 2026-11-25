@@ -10,7 +10,7 @@ namespace AppFrameworkTests\Connectors;
 
 use AppFrameworkTestClasses\ApplicationTestCase;
 use Connectors\Request\HTTPMethod;
-use Connectors_ResponseCode;
+use Connectors\Response\ResponseCode;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
@@ -69,6 +69,24 @@ final class HTTPMethodTest extends ApplicationTestCase
     }
 
     /**
+     * @return array<string,array{0:string}>
+     */
+    public static function provideUnknownMethods() : array
+    {
+        return array(
+            'Empty' => array(''),
+            'Lowercase patch' => array('patch'),
+            'Unknown' => array('FOO')
+        );
+    }
+
+    #[DataProvider('provideUnknownMethods')]
+    public function test_getDefaultSuccessCodes_unknownMethod(string $method) : void
+    {
+        $this->assertSame(array(200), HTTPMethod::getDefaultSuccessCodes($method));
+    }
+
+    /**
      * @return array<int,array{0:string,1:int[]}>
      */
     public static function provideDefaultSuccessCodes() : array
@@ -77,39 +95,39 @@ final class HTTPMethodTest extends ApplicationTestCase
             array(
                 HTTPMethod::GET,
                 array(
-                    Connectors_ResponseCode::HTTP_OK
+                    ResponseCode::HTTP_OK
                 )
             ),
             array(
                 HTTPMethod::POST,
                 array(
-                    Connectors_ResponseCode::HTTP_OK,
-                    Connectors_ResponseCode::HTTP_CREATED,
-                    Connectors_ResponseCode::HTTP_ACCEPTED
+                    ResponseCode::HTTP_OK,
+                    ResponseCode::HTTP_CREATED,
+                    ResponseCode::HTTP_ACCEPTED
                 )
             ),
             array(
                 HTTPMethod::PUT,
                 array(
-                    Connectors_ResponseCode::HTTP_OK,
-                    Connectors_ResponseCode::HTTP_CREATED,
-                    Connectors_ResponseCode::HTTP_ACCEPTED,
-                    Connectors_ResponseCode::HTTP_NO_CONTENT
+                    ResponseCode::HTTP_OK,
+                    ResponseCode::HTTP_CREATED,
+                    ResponseCode::HTTP_ACCEPTED,
+                    ResponseCode::HTTP_NO_CONTENT
                 )
             ),
             array(
                 HTTPMethod::PATCH,
                 array(
-                    Connectors_ResponseCode::HTTP_OK,
-                    Connectors_ResponseCode::HTTP_ACCEPTED,
-                    Connectors_ResponseCode::HTTP_NO_CONTENT
+                    ResponseCode::HTTP_OK,
+                    ResponseCode::HTTP_ACCEPTED,
+                    ResponseCode::HTTP_NO_CONTENT
                 )
             ),
             array(
                 HTTPMethod::DELETE,
                 array(
-                    Connectors_ResponseCode::HTTP_OK,
-                    Connectors_ResponseCode::HTTP_NO_CONTENT
+                    ResponseCode::HTTP_OK,
+                    ResponseCode::HTTP_NO_CONTENT
                 )
             )
         );

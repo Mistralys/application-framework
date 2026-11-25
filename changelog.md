@@ -1,49 +1,86 @@
 # Application Framework Changelog
 
-## v7.9.0 - **WIP; UNRELEASED** (Breaking-XS)
+## v7.9.0 - **WIP; UNRELEASED** (Breaking-L)
 
 - Tooling: PHPStan analysis now uses a native baseline file instead of a generated result dump.
 - Connectors: Request bodies are now sent for PATCH and DELETE requests as well as PUT and POST.
 - Connectors: Expected response codes can now be overridden per request and per method class.
 - Connectors: Live requests in simulation can be forced per-request with `setLiveInSimulation()`.
 - Connectors: Transport failures are now surfaced as `ConnectorException`.
+- Connectors: `getTimeTaken()` is now readable after a transport failure, and the failure's developer info includes the elapsed time.
+- Connectors: The legacy `Connectors_*` classes were moved into the `Connectors` namespace; a Rector config migrates consuming code.
 - Connectors: `PATCH` support and `BasePatchMethod`.
 - Connectors: The curl adapter now delivers bodies for `PATCH`, `DELETE` and other custom methods, and no longer sends chunked `PUT`s with a `Content-Length` header.
+- Connectors: TLS verification is now enabled by default, controlled by the new `TLSSettings` class, the `APP_CONNECTORS_TLS_VERIFY` / `APP_CONNECTORS_TLS_CA_FILE` settings, and per-request overrides (`setTLSVerification()`, `setTLSCAFile()`).
+- Connectors: Problem details (RFC 9457) are now accessible via `getProblemDetail()` / `hasProblemDetail()` on `ConnectorResponse` and `ConnectorException`.
 - Connectors: The request cache key now also covers the configured body and the effective expected response codes.
 - Connectors: Request serialization now keeps the configured body, expected response codes, and - for method requests - the API method name and `methodVar`.
 
 ### Breaking Changes
 
-The `composer analyze-save` script has been removed; use `composer analyze-baseline` instead to
-generate the PHPStan baseline file.
+Connectors now verify TLS certificates and host names by default. Requests to servers with
+self-signed, internal-CA or otherwise invalid certificates now fail where they previously
+succeeded. Remedies: disable verification per environment with `setConnectorsTLSVerify(false)`
+(app setting `APP_CONNECTORS_TLS_VERIFY`), or per request with `setTLSVerification(false)`.
+The preferred fix is to provide the CA bundle via `setConnectorsTLSCAFile()` or
+`setTLSCAFile()`; a configured CA file that is missing fails with code `339010`.
 
-The request cache hash (`Connectors_Request::getCacheHash()`) now also covers the configured body
+The legacy `Connectors_*` classes were renamed and moved into the `Connectors` namespace, with no
+compatibility aliases. Consuming code must switch to the new names; `Connectors\Connectors` keeps its
+short name. The `Connectors_Connector_{ID}` lookup used for short connector IDs is unchanged. A Rector
+config applies the whole map in one run:
+
+```
+vendor/bin/rector process <paths> --config vendor/mistralys/application_framework/tools/rector/connectors-v7.9-rename.php
+```
+
+| Legacy class | New class |
+|---|---|
+| `Connectors` | `Connectors\Connectors` |
+| `Connectors_Request` | `Connectors\Request\BaseRequest` |
+| `Connectors_Request_Method` | `Connectors\Request\MethodRequest` |
+| `Connectors_Request_URL` | `Connectors\Request\URLRequest` |
+| `Connectors_Request_Cache` | `Connectors\Request\RequestCache` |
+| `Connectors_Response` | `Connectors\Response\ConnectorResponse` |
+| `Connectors_ResponseCode` | `Connectors\Response\ResponseCode` |
+| `Connectors_Connector_Method_Get` | `Connectors\Connector\Method\BaseGetMethod` |
+| `Connectors_Connector_Method_Post` | `Connectors\Connector\Method\BasePostMethod` |
+| `Connectors_Connector_Method_Put` | `Connectors\Connector\Method\BasePutMethod` |
+| `Connectors_Connector_Method_Delete` | `Connectors\Connector\Method\BaseDeleteMethod` |
+
+The request cache hash now also covers the effective TLS settings (verification and CA file),
+so cache entries keyed by the previous hash miss once.
+
+The request cache hash (`BaseRequest::getCacheHash()`) now also covers the configured body
 and the effective expected response codes, in addition to the data it already covered. Any cache
 entry keyed by the old hash is treated as a cache miss once, since its cached entry no longer
 matches the new key.
 
-A cached method request (`Connectors_Request_Method`) serialized with an older version of this
+The `composer analyze-save` script has been removed; use `composer analyze-baseline` instead to
+generate the PHPStan baseline file.
+
+A cached method request (`MethodRequest`) serialized with an older version of this
 framework has its real API method name restored as the raw HTTP method name instead - a
 pre-existing bug. Such a cache entry is now discarded on restore (returning `null`) rather than
 restored with the wrong method name, so it is re-fetched once instead of silently calling the
 wrong endpoint.
 
-A configured `DELETE` request body is now sent. Previously, `Connectors_Request` only forwarded a
+A configured `DELETE` request body is now sent. Previously, `BaseRequest` only forwarded a
 body and POST data for `PUT` and `POST`; any body configured on a `DELETE` request was silently
 dropped. A connector relying on that behavior to configure, but not actually send, a `DELETE` body
 will now send it.
 
-`Connectors_Connector_Method_Get::getValidResponseCodes()` is removed. It was untyped, unused by
+`BaseGetMethod::getValidResponseCodes()` is removed. It was untyped, unused by
 any part of the framework, and superseded by the new `getExpectedResponseCodes()` hook on
 `BaseConnectorMethod`.
 
 A transport-level failure while sending a request (`HTTP_Request2_ConnectionException` or
 `HTTP_Request2_MessageException`) is now wrapped and re-thrown as `ConnectorException` with code
 `339009`, instead of propagating as the raw PEAR exception. Code that specifically caught either
-PEAR exception type around `Connectors_Request::getData()` must now catch `ConnectorException`
-and check `getCode() === Connectors_Request::ERROR_TRANSPORT_FAILURE` instead.
+PEAR exception type around `BaseRequest::getData()` must now catch `ConnectorException`
+and check `getCode() === BaseRequest::ERROR_TRANSPORT_FAILURE` instead.
 
-`Connectors_Request::ADAPTER_CLASSES[Connectors_Request::ADAPTER_CURL]` now resolves to the
+`BaseRequest::ADAPTER_CLASSES[BaseRequest::ADAPTER_CURL]` now resolves to the
 framework's own `Connectors\Request\Adapter\CurlAdapter`, instead of the stock PEAR
 `HTTP_Request2_Adapter_Curl`. Code relying on the stock class specifically (e.g. via
 `instanceof HTTP_Request2_Adapter_Curl` checks) should account for the subclass; `CurlAdapter`

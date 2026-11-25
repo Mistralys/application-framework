@@ -12,9 +12,9 @@ use AppFrameworkTestClasses\ApplicationTestCase;
 use AppUtils\ConvertHelper\JSONConverter;
 use Connectors\Connector\ConnectorException;
 use Connectors\Connector\StubConnector;
+use Connectors\Request\BaseRequest;
 use Connectors\Request\HTTPMethod;
-use Connectors_Request;
-use Connectors_Request_URL;
+use Connectors\Request\URLRequest;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 
@@ -46,6 +46,10 @@ use PHPUnit\Framework\Attributes\Group;
  * fixed, and that `POST` (never affected) and the socket adapter (never
  * affected) keep behaving identically.
  *
+ * `test_binaryBodyIsDeliveredIntact()` runs the same matrix with a body of
+ * all bytes `0x00-0xFF` plus multi-byte UTF-8 text, compared through the
+ * endpoint's lossless `bodyBase64` field.
+ *
  * // endregion
  * // region: AC-3 - no-body success and overridden-codes failure
  *
@@ -57,7 +61,7 @@ use PHPUnit\Framework\Attributes\Group;
  * `test_unexpectedResponseCodeFails()` proves a response code valid for
  * the method by default, but excluded by a per-request
  * `setExpectedResponseCodes()` override, still fails with
- * `Connectors_Request::ERROR_REQUEST_FAILED` (339002) and carries the
+ * `BaseRequest::ERROR_REQUEST_FAILED` (339002) and carries the
  * real HTTP response on the exception, exactly as the in-process
  * coverage already proves for a canned response.
  *
@@ -65,7 +69,7 @@ use PHPUnit\Framework\Attributes\Group;
  * // region: AC-4 - transport failure wrapping
  *
  * `test_transportFailureIsWrappedAsConnectorException()` proves a request
- * to a closed local port surfaces as `Connectors_Request::ERROR_TRANSPORT_FAILURE`
+ * to a closed local port surfaces as `BaseRequest::ERROR_TRANSPORT_FAILURE`
  * (339009), never as a raw PEAR `HTTP_Request2_Exception`.
  *
  * // endregion
@@ -81,8 +85,8 @@ class RequestMethodsLiveHTTPTest extends ApplicationTestCase
     public static function provideAdapterMethodCombinations(): array
     {
         $adapters = array(
-            Connectors_Request::ADAPTER_CURL,
-            Connectors_Request::ADAPTER_SOCKETS
+            BaseRequest::ADAPTER_CURL,
+            BaseRequest::ADAPTER_SOCKETS
         );
 
         $methods = array(
@@ -139,9 +143,37 @@ class RequestMethodsLiveHTTPTest extends ApplicationTestCase
         $this->assertSame($body, $echoed['body'], 'The body must arrive byte-for-byte identical.');
     }
 
+    #[DataProvider('provideAdapterMethodCombinations')]
+    public function test_binaryBodyIsDeliveredIntact(string $adapter, string $method): void
+    {
+        $body = '';
+
+        for ($byte = 0; $byte <= 255; $byte++) {
+            $body .= chr($byte);
+        }
+
+        $body .= 'Zeichen: äöü € 日本語';
+
+        $request = $this->createEchoRequest($adapter)
+            ->setHTTPMethod($method)
+            ->setBody($body)
+            ->setContentType('application/octet-stream')
+            ->setTimeout(10);
+
+        $echoed = $this->decodeEchoedBody($request->getData()->getBody());
+
+        $this->assertSame(
+            $body,
+            base64_decode($echoed['bodyBase64'], true),
+            'The binary body must arrive byte-for-byte identical.'
+        );
+        $this->assertSame((string)strlen($body), $echoed['contentLength']);
+        $this->assertNotSame('chunked', $echoed['transferEncoding']);
+    }
+
     public function test_patchWithNoContentSucceeds(): void
     {
-        $request = $this->createEchoRequest(Connectors_Request::ADAPTER_CURL)
+        $request = $this->createEchoRequest(BaseRequest::ADAPTER_CURL)
             ->setHTTPMethod(HTTPMethod::PATCH)
             ->setTimeout(10);
 
@@ -154,7 +186,7 @@ class RequestMethodsLiveHTTPTest extends ApplicationTestCase
 
     public function test_unexpectedResponseCodeFails(): void
     {
-        $request = $this->createEchoRequest(Connectors_Request::ADAPTER_CURL)
+        $request = $this->createEchoRequest(BaseRequest::ADAPTER_CURL)
             ->setHTTPMethod(HTTPMethod::PATCH)
             ->setTimeout(10)
             ->setExpectedResponseCodes(201);
@@ -165,7 +197,7 @@ class RequestMethodsLiveHTTPTest extends ApplicationTestCase
             $request->getData();
             $this->fail('Expected a ConnectorException to be thrown.');
         } catch (ConnectorException $e) {
-            $this->assertSame(Connectors_Request::ERROR_REQUEST_FAILED, $e->getCode());
+            $this->assertSame(BaseRequest::ERROR_REQUEST_FAILED, $e->getCode());
             $this->assertNotNull($e->getResponse());
             $this->assertSame(200, $e->getResponse()->getStatus());
         }
@@ -173,7 +205,7 @@ class RequestMethodsLiveHTTPTest extends ApplicationTestCase
 
     public function test_transportFailureIsWrappedAsConnectorException(): void
     {
-        $request = (new Connectors_Request_URL(
+        $request = (new URLRequest(
             new StubConnector(),
             'http://127.0.0.1:1/'
         ))
@@ -184,13 +216,13 @@ class RequestMethodsLiveHTTPTest extends ApplicationTestCase
             $request->getData();
             $this->fail('Expected a ConnectorException to be thrown.');
         } catch (ConnectorException $e) {
-            $this->assertSame(Connectors_Request::ERROR_TRANSPORT_FAILURE, $e->getCode());
+            $this->assertSame(BaseRequest::ERROR_TRANSPORT_FAILURE, $e->getCode());
         }
     }
 
-    private function createEchoRequest(string $adapter): Connectors_Request_URL
+    private function createEchoRequest(string $adapter): URLRequest
     {
-        $request = new Connectors_Request_URL(
+        $request = new URLRequest(
             new StubConnector(),
             self::ECHO_ENDPOINT_URL
         );
@@ -215,7 +247,8 @@ class RequestMethodsLiveHTTPTest extends ApplicationTestCase
             'contentType' => (string)($data['contentType'] ?? ''),
             'contentLength' => (string)($data['contentLength'] ?? ''),
             'transferEncoding' => (string)($data['transferEncoding'] ?? ''),
-            'body' => (string)($data['body'] ?? '')
+            'body' => (string)($data['body'] ?? ''),
+            'bodyBase64' => (string)($data['bodyBase64'] ?? '')
         );
     }
 }

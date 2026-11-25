@@ -1,32 +1,37 @@
 <?php
 /**
  * @package Connectors
- * @supackage Request
- * @see Connectors_Request_Cache
+ * @subpackage Request
+ * @see RequestCache
  */
 
 declare(strict_types=1);
 
+namespace Connectors\Request;
+
 use Application\Application;
+use Application_Interfaces_Loggable;
+use Application_Traits_Loggable;
 use AppUtils\FileHelper;
 use AppUtils\FileHelper_Exception;
+use Connectors\Response\ConnectorResponse;
 
 /**
  * Handles caching information for a request.
  *
  * @package Connectors
- * @supackage Request
+ * @subpackage Request
  * @author Sebastian Mordziol <s.mordziol@mistralys.eu>
  */
-class Connectors_Request_Cache implements Application_Interfaces_Loggable
+class RequestCache implements Application_Interfaces_Loggable
 {
     use Application_Traits_Loggable;
 
-    private Connectors_Request $request;
+    private BaseRequest $request;
     private bool $enabled = false;
     private int $duration = 0;
 
-    public function __construct(Connectors_Request $request)
+    public function __construct(BaseRequest $request)
     {
         $this->request = $request;
     }
@@ -95,11 +100,11 @@ class Connectors_Request_Cache implements Application_Interfaces_Loggable
      * target path. On POSIX systems, {@see rename()} is atomic,
      * which prevents concurrent readers from seeing partial writes.
      *
-     * @param Connectors_Response $response
+     * @param ConnectorResponse $response
      * @throws FileHelper_Exception
      * @return $this
      */
-    public function storeResponse(Connectors_Response $response) : self
+    public function storeResponse(ConnectorResponse $response) : self
     {
         if(!$this->isEnabled())
         {
@@ -132,13 +137,13 @@ class Connectors_Request_Cache implements Application_Interfaces_Loggable
         return $this;
     }
 
-    public function fetchResponse() : ?Connectors_Response
+    public function fetchResponse() : ?ConnectorResponse
     {
         $file = $this->getCacheFile();
 
         $this->log(sprintf('Fetch response | Loading the cache file [%s].', basename($file)));
 
-        $response = Connectors_Response::unserialize(FileHelper::readContents($file));
+        $response = ConnectorResponse::unserialize(FileHelper::readContents($file));
 
         if($response === null)
         {

@@ -5,6 +5,8 @@
 
 declare(strict_types=1);
 
+namespace Connectors;
+
 use AppUtils\ClassHelper;
 use AppUtils\ClassHelper\ClassNotExistsException;
 use AppUtils\ClassHelper\ClassNotImplementsException;

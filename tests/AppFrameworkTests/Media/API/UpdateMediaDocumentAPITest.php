@@ -21,7 +21,7 @@ use Application\Media\Writer\MediaWriterException;
 use AppFrameworkTestClasses\API\APIClientTestTrait;
 use AppFrameworkTestClasses\API\APIMethodTestTrait;
 use AppFrameworkTestClasses\Traits\OperationResultTestTrait;
-use Connectors_ResponseCode;
+use Connectors\Response\ResponseCode;
 use DBHelper;
 use Mistralys\AppFrameworkTests\TestClasses\MediaTestCase;
 
@@ -203,7 +203,7 @@ final class UpdateMediaDocumentAPITest extends MediaTestCase
 
         $this->assertInstanceOf(ErrorResponsePayload::class, $response);
         $this->assertSame(MediaDocumentAPIInterface::VALIDATION_UNKNOWN_MEDIA_ID, $response->getErrorCode());
-        $this->assertSame(Connectors_ResponseCode::HTTP_NOT_FOUND, $response->getHttpStatusCode());
+        $this->assertSame(ResponseCode::HTTP_NOT_FOUND, $response->getHttpStatusCode());
     }
 
     // endregion

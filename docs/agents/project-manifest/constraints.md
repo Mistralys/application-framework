@@ -40,8 +40,8 @@ class ModulesOverviewGenerator
 
 ### Migration Status
 
-- **~1,031 files use namespaces** (67%).
-- **~514 files still use the legacy convention** (33%).
+- **~1,137 files use namespaces** (69%).
+- **~510 files still use the legacy convention** (31%).
 - Legacy classes are concentrated in older modules: Admin screens, AjaxMethods, DBHelper UI, and various Application subsystems.
 - Migration is incremental — legacy classes may reference namespaced classes and vice versa.
 
@@ -601,10 +601,10 @@ a reference to the singleton never ends up pointing at stale, detached data.
 
 ## Connectors
 
-- **Always send through `Connectors_Request`.** Connector code must never build
+- **Always send through `Connectors\Request\BaseRequest`.** Connector code must never build
   `HTTP_Request2` instances directly — all outgoing requests go through a
-  `Connectors_Request` subclass (e.g. `Connectors_Request_Method`,
-  `Connectors_Request_URL`), so method validation, body delivery, and response
+  `BaseRequest` subclass (e.g. `Connectors\Request\MethodRequest`,
+  `Connectors\Request\URLRequest`), so method validation, body delivery, and response
   code checks stay consistent across the codebase.
 - **Per-method facts live in the registry.** Which HTTP methods are supported,
   whether a method carries a request body, and a method's default success
@@ -616,6 +616,13 @@ a reference to the singleton never ends up pointing at stale, detached data.
   `Connectors\Connector\ConnectorException` with code `339009`, not a raw
   `HTTP_Request2_Exception` — callers only need to catch the one exception
   type.
+- **Parse RFC 9457 errors with `ProblemDetail`.** Use
+  `ConnectorResponse::getProblemDetail()` / `ConnectorException::getProblemDetail()`
+  (`Connectors\Response\ProblemDetail`); never write a per-connector copy of the parser.
+- **Never set `ssl_verify_*` directly.** TLS verification is controlled by
+  `Connectors\Request\TLSSettings`, via the request (`setTLSVerification()`,
+  `setTLSCAFile()`) or the app settings (`setConnectorsTLSVerify()`,
+  `setConnectorsTLSCAFile()`). A missing CA file fails with code `339010`.
 
 ---
 

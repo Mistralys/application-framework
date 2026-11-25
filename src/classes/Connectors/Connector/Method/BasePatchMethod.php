@@ -16,9 +16,9 @@ use Connectors\Request\HTTPMethod;
 /**
  * Base class for PATCH API methods.
  *
- * Unlike its legacy, unnamespaced siblings ({@see \Connectors_Connector_Method_Delete},
- * {@see \Connectors_Connector_Method_Get}, {@see \Connectors_Connector_Method_Post} and
- * {@see \Connectors_Connector_Method_Put}), this class uses the `Connectors\Connector\Method`
+ * Unlike its legacy, unnamespaced siblings ({@see BaseDeleteMethod},
+ * {@see BaseGetMethod}, {@see BasePostMethod} and
+ * {@see BasePutMethod}), this class uses the `Connectors\Connector\Method`
  * namespace, following the project's convention of namespacing new classes.
  *
  * @package Connectors

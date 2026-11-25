@@ -1,14 +1,17 @@
 <?php
 /**
- * File containing the {@see Connectors_Connector_Method_Post} class.
+ * File containing the {@see BasePostMethod} class.
  *
  * @package Connectors
- * @see Connectors_Connector_Method_Post
+ * @see BasePostMethod
  */
 
 declare(strict_types=1);
 
+namespace Connectors\Connector\Method;
+
 use Connectors\Connector\BaseConnectorMethod;
+use HTTP_Request2;
 
 /**
  * Base class for POST API methods.
@@ -16,7 +19,7 @@ use Connectors\Connector\BaseConnectorMethod;
  * @package Connectors
  * @author Sebastian Mordziol <s.mordziol@mistralys.eu>
  */
-abstract class Connectors_Connector_Method_Post extends BaseConnectorMethod
+abstract class BasePostMethod extends BaseConnectorMethod
 {
     public function getHTTPMethod() : string
     {

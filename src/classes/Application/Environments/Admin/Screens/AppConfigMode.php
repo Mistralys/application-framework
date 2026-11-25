@@ -109,6 +109,7 @@ class AppConfigMode extends BaseMode implements DevelModeInterface
         $this->addCAS();
         $this->addLDAP();
         $this->addDeepL();
+        $this->addConnectors();
         $this->addPreferences();
         $this->addSettings();
         $this->addLocalization();
@@ -210,6 +211,14 @@ class AppConfigMode extends BaseMode implements DevelModeInterface
         $this->addConstant(t('API Key'), BaseConfigRegistry::DEEPL_API_KEY);
         $this->addConstantBool(t('Proxy enabled?'), BaseConfigRegistry::DEEPL_PROXY_ENABLED)->makeEnabledDisabled();
         $this->addConstant(t('Proxy host'), BaseConfigRegistry::DEEPL_PROXY_URL);
+    }
+
+    private function addConnectors() : void
+    {
+        $this->addHeader(t('Connectors'));
+
+        $this->addConstantBool(t('TLS verification'), BaseConfigRegistry::CONNECTORS_TLS_VERIFY)->makeEnabledDisabled();
+        $this->addConstant(t('TLS CA file'), BaseConfigRegistry::CONNECTORS_TLS_CA_FILE);
     }
 
     private function addLocalization() : void

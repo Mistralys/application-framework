@@ -44,6 +44,19 @@ use HTTP_Request2_Adapter_Curl;
  * every other case - `PUT`, `PATCH`, `DELETE`, any other custom verb,
  * and `POST` with an empty body - is corrected here.
  *
+ * Upstream hooks depended on: the protected `createCurlHandle()` method
+ * of `HTTP_Request2_Adapter_Curl` and the protected `contentLength` and
+ * `request` properties. The default-suite guard test
+ * `CurlAdapterUpstreamContractTest` fails if any of them disappears.
+ *
+ * Rule: run `composer test-group -- live-http` after every
+ * `pear/http_request2` update, before committing the lock file.
+ *
+ * Retirement criterion: this adapter can be removed once
+ * `RequestMethodsLiveHTTPTest` passes with the stock adapter, by
+ * temporarily pointing `ADAPTER_CLASSES[ADAPTER_CURL]` at it. See the
+ * "Keeping the curl workaround effective" paragraph in the Connectors README.
+ *
  * @package Connectors
  * @subpackage Request
  * @author Sebastian Mordziol <s.mordziol@mistralys.eu>

@@ -1,13 +1,18 @@
 <?php
 /**
  * @package Connectors
- * @see Connectors_Request
+ * @see BaseRequest
  */
 
 declare(strict_types=1);
 
+namespace Connectors\Request;
+
 use Application\Application;
 use Application\Exception\UnexpectedInstanceException;
+use Application_Exception;
+use Application_Interfaces_Loggable;
+use Application_Traits_Loggable;
 use AppUtils\ArrayDataCollection;
 use AppUtils\ConvertHelper;
 use AppUtils\ConvertHelper\JSONConverter;
@@ -16,8 +21,15 @@ use AppUtils\FileHelper_Exception;
 use Connectors\Connector\ConnectorException;
 use Connectors\Connector\ConnectorInterface;
 use Connectors\Request\Adapter\CurlAdapter;
-use Connectors\Request\HTTPMethod;
-use Connectors\Request\RequestSerializer;
+use Connectors\Response\ConnectorResponse;
+use HTTP_Request2;
+use HTTP_Request2_Adapter_Socket;
+use HTTP_Request2_ConnectionException;
+use HTTP_Request2_Exception;
+use HTTP_Request2_LogicException;
+use HTTP_Request2_MessageException;
+use HTTP_Request2_NotImplementedException;
+use HTTP_Request2_Response;
 use function AppUtils\parseURL;
 
 /**
@@ -28,7 +40,7 @@ use function AppUtils\parseURL;
  * @subpackage Request
  * @author Sebastian Mordziol <s.mordziol@mistralys.eu>
  */
-abstract class Connectors_Request implements Application_Interfaces_Loggable
+abstract class BaseRequest implements Application_Interfaces_Loggable
 {
     use Application_Traits_Loggable;
 
@@ -38,6 +50,7 @@ abstract class Connectors_Request implements Application_Interfaces_Loggable
     public const int ERROR_INVALID_DATA_VALUE = 339006;
     public const int ERROR_INVALID_METHOD = 339008;
     public const int ERROR_TRANSPORT_FAILURE = 339009;
+    public const int ERROR_TLS_CA_FILE_NOT_FOUND = 339010;
 
     protected string $url;
     protected int $timeoutSeconds = 0;
@@ -46,10 +59,16 @@ abstract class Connectors_Request implements Application_Interfaces_Loggable
     protected string $HTTPMethod = HTTPMethod::POST;
     protected ?HTTP_Request2 $request = null;
     private string $id;
-    protected Connectors_Request_Cache $cache;
-    protected Connectors_Response $response;
+    protected RequestCache $cache;
+    protected ConnectorResponse $response;
     protected float $timeStart = 0.0;
     protected float $timeTaken = 0.0;
+
+    /**
+     * Whether a send was attempted, regardless of its outcome.
+     * Set once the request has completed, including by a transport failure.
+     */
+    private bool $sendAttempted = false;
 
     /**
      * @var array<string,string>
@@ -83,6 +102,12 @@ abstract class Connectors_Request implements Application_Interfaces_Loggable
     private bool $liveInSimulation = false;
 
     /**
+     * Per-request TLS verification overrides; unset values fall
+     * back to the application settings.
+     */
+    private TLSSettings $tlsSettings;
+
+    /**
      * @param ConnectorInterface $connector
      * @param string $url The URL to the API endpoint
      * @param array<string,mixed> $postData POST data to send with the request
@@ -107,7 +132,8 @@ abstract class Connectors_Request implements Application_Interfaces_Loggable
 
         $this->url = $info->getNormalized();
         $this->connector = $connector;
-        $this->cache = new Connectors_Request_Cache($this);
+        $this->cache = new RequestCache($this);
+        $this->tlsSettings = new TLSSettings();
         $this->id = $id ?? $this->createID();
 
         if (!empty($postData)) {
@@ -136,21 +162,21 @@ abstract class Connectors_Request implements Application_Interfaces_Loggable
 
     /**
      * Restores a request instance from a serialized package
-     * created with {@see Connectors_Request::serialize()}.
+     * created with {@see BaseRequest::serialize()}.
      *
      * LIMITATIONS: Proxy and authentication data are not
      * persisted, so if used, the request object will not be
      * directly usable.
      *
      * @param string $json
-     * @return Connectors_Request|NULL Can be null if the data is invalid, or obsolete.
+     * @return BaseRequest|NULL Can be null if the data is invalid, or obsolete.
      *
      * @throws Application_Exception
      * @throws ConnectorException
      * @throws JSONConverterException
      * @throws UnexpectedInstanceException
      */
-    public static function unserialize(string $json): ?Connectors_Request
+    public static function unserialize(string $json): ?BaseRequest
     {
         return RequestSerializer::unserialize($json);
     }
@@ -295,12 +321,39 @@ abstract class Connectors_Request implements Application_Interfaces_Loggable
     }
 
     /**
-     * @return float
+     * Ensures a send was attempted, even if it ended in a transport
+     * failure and no response is available.
+     *
      * @throws ConnectorException
+     */
+    protected function requireSendAttempted(): void
+    {
+        if ($this->sendAttempted) {
+            return;
+        }
+
+        $ex = new ConnectorException(
+            $this->connector,
+            'No request sent yet',
+            'Cannot access some information before the request has been sent using the [getData] method.',
+            self::ERROR_NO_REQUEST_SENT_YET
+        );
+
+        $ex->setRequest($this);
+
+        throw $ex;
+    }
+
+    /**
+     * Time taken by the request in seconds. Also available after a
+     * transport failure.
+     *
+     * @return float
+     * @throws ConnectorException If no send has been attempted yet.
      */
     public function getTimeTaken(): float
     {
-        $this->requireResponse();
+        $this->requireSendAttempted();
 
         return $this->timeTaken;
     }
@@ -537,7 +590,7 @@ abstract class Connectors_Request implements Application_Interfaces_Loggable
         return $this;
     }
 
-    public function getCache(): Connectors_Request_Cache
+    public function getCache(): RequestCache
     {
         return $this->cache;
     }
@@ -578,14 +631,14 @@ abstract class Connectors_Request implements Application_Interfaces_Loggable
     /**
      * Requests data from a SPIN API method.
      *
-     * @return Connectors_Response
+     * @return ConnectorResponse
      *
      * @throws ConnectorException
      * @throws HTTP_Request2_LogicException
      * @throws HTTP_Request2_NotImplementedException
      * @throws FileHelper_Exception
      */
-    public function getData(): Connectors_Response
+    public function getData(): ConnectorResponse
     {
         $url = $this->buildURL();
 
@@ -668,10 +721,12 @@ abstract class Connectors_Request implements Application_Interfaces_Loggable
                     'URL: [%s].' . PHP_EOL .
                     'Method: [%s].' . PHP_EOL .
                     'Timeout: [%s] seconds.' . PHP_EOL .
+                    'Time taken: [%s] seconds.' . PHP_EOL .
                     'Original error message: [%s].',
                     $request->getUrl()->getURL(),
                     $this->HTTPMethod,
                     $this->timeoutSeconds,
+                    number_format($this->timeTaken, 4),
                     $e->getMessage()
                 ),
                 self::ERROR_TRANSPORT_FAILURE,
@@ -734,6 +789,7 @@ abstract class Connectors_Request implements Application_Interfaces_Loggable
         $end = microtime(true);
 
         $this->timeTaken = $end - $this->timeStart;
+        $this->sendAttempted = true;
 
         $this->log(sprintf('Time taken: [%s].', number_format($this->timeTaken, 4)));
     }
@@ -768,16 +824,16 @@ abstract class Connectors_Request implements Application_Interfaces_Loggable
      * response object.
      *
      * @param HTTP_Request2_Response $response
-     * @return Connectors_Response
+     * @return ConnectorResponse
      * @throws ConnectorException If the response code is not valid for the type of HTTP method.
      */
-    protected function createResponse(HTTP_Request2_Response $response): Connectors_Response
+    protected function createResponse(HTTP_Request2_Response $response): ConnectorResponse
     {
         if (!$this->isValidResponseCode($response->getStatus())) {
             throw $this->createResponseException($response);
         }
 
-        $this->response = new Connectors_Response($this, $response);
+        $this->response = new ConnectorResponse($this, $response);
 
         return $this->response;
     }
@@ -962,8 +1018,78 @@ abstract class Connectors_Request implements Application_Interfaces_Loggable
         $req->setAdapter(new $adapterClass());
 
         $req->setConfig('follow_redirects', true);
-        $req->setConfig('ssl_verify_peer', false);
-        $req->setConfig('ssl_verify_host', false);
+
+        $this->tlsSettings->applyTo($req, $this->connector);
+
+        $this->log(sprintf(
+            'TLS verification: [%s] (source: %s), CA file: [%s].',
+            bool2string($this->tlsSettings->isVerificationEnabled()),
+            $this->tlsSettings->getSource(),
+            $this->tlsSettings->getCAFile() ?? 'none'
+        ));
+
+        if(!$this->tlsSettings->isVerificationEnabled()) {
+            $this->log('WARNING: TLS verification is DISABLED for this request. The server certificate is not validated.');
+        }
+    }
+
+    /**
+     * Overrides the application's TLS verification setting for this
+     * request, in either direction. Controls peer and host verification.
+     *
+     * @param bool $enabled
+     * @return $this
+     */
+    public function setTLSVerification(bool $enabled): self
+    {
+        $this->tlsSettings->setVerify($enabled);
+
+        return $this;
+    }
+
+    /**
+     * Clears the override set via {@see self::setTLSVerification()},
+     * restoring the application setting.
+     *
+     * @return $this
+     */
+    public function resetTLSVerification(): self
+    {
+        $this->tlsSettings->setVerify(null);
+
+        return $this;
+    }
+
+    /**
+     * Overrides the application's CA file for this request. The file
+     * is validated when the request is built; a missing or unreadable
+     * file fails with {@see self::ERROR_TLS_CA_FILE_NOT_FOUND}.
+     *
+     * @param string $path
+     * @return $this
+     */
+    public function setTLSCAFile(string $path): self
+    {
+        $this->tlsSettings->setCAFile($path);
+
+        return $this;
+    }
+
+    /**
+     * Clears the override set via {@see self::setTLSCAFile()}.
+     *
+     * @return $this
+     */
+    public function resetTLSCAFile(): self
+    {
+        $this->tlsSettings->setCAFile(null);
+
+        return $this;
+    }
+
+    public function getTLSSettings(): TLSSettings
+    {
+        return $this->tlsSettings;
     }
 
     /**
@@ -1282,7 +1408,12 @@ abstract class Connectors_Request implements Application_Interfaces_Loggable
             // the cache with e.g. a 200, and a later, otherwise identical
             // request requiring exactly 201 would silently receive that
             // cached 200 as a success.
-            $this->getExpectedResponseCodes()
+            $this->getExpectedResponseCodes(),
+            // The effective TLS settings are part of the cache hash for
+            // the same reason as the expected codes: a response cached
+            // by a request with verification disabled must never satisfy
+            // an otherwise identical request that requires verification.
+            $this->tlsSettings->getHashData()
         );
 
         return array_merge($data, $this->_getHashData());

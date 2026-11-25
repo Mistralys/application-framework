@@ -10,8 +10,9 @@ namespace Connectors\Connector;
 
 use AppUtils\ConvertHelper;
 use Connectors\ConnectorsException;
-use Connectors_Request;
-use Connectors_Response;
+use Connectors\Request\BaseRequest;
+use Connectors\Response\ConnectorResponse;
+use Connectors\Response\ProblemDetail;
 use HTTP_Request2_Response;
 use JsonException;
 use Throwable;
@@ -28,8 +29,8 @@ class ConnectorException extends ConnectorsException
     public const int ERROR_NO_ACTIVE_RESPONSE_AVAILABLE = 42401;
     protected ConnectorInterface $connector;
     protected ?HTTP_Request2_Response $response = null;
-    protected ?Connectors_Request $request = null;
-    private ?Connectors_Response $connectorResponse = null;
+    protected ?BaseRequest $request = null;
+    private ?ConnectorResponse $connectorResponse = null;
 
     public function __construct(ConnectorInterface $connector, string $message, string $developerInfo = '', int $code = 0, ?Throwable $previous = null)
     {
@@ -43,7 +44,7 @@ class ConnectorException extends ConnectorsException
         return $this->connector;
     }
 
-    public function setRequest(Connectors_Request $request): self
+    public function setRequest(BaseRequest $request): self
     {
         $this->request = $request;
 
@@ -55,7 +56,7 @@ class ConnectorException extends ConnectorsException
         return isset($this->request);
     }
 
-    public function getRequest(): ?Connectors_Request
+    public function getRequest(): ?BaseRequest
     {
         return $this->request;
     }
@@ -81,13 +82,13 @@ class ConnectorException extends ConnectorsException
         return $this->response;
     }
 
-    public function setConnectorResponse(Connectors_Response $response): self
+    public function setConnectorResponse(ConnectorResponse $response): self
     {
         $this->connectorResponse = $response;
         return $this;
     }
 
-    public function getConnectorResponse(): ?Connectors_Response
+    public function getConnectorResponse(): ?ConnectorResponse
     {
         return $this->connectorResponse;
     }
@@ -95,6 +96,26 @@ class ConnectorException extends ConnectorsException
     public function hasConnectorResponse(): bool
     {
         return isset($this->connectorResponse);
+    }
+
+    /**
+     * The RFC 9457 problem details of the failed response, resolved from
+     * the attached raw response first, then from the connector response.
+     *
+     * @return ProblemDetail|null `null` if no response is attached, or it holds no problem.
+     */
+    public function getProblemDetail(): ?ProblemDetail
+    {
+        if (isset($this->response)) {
+            return ProblemDetail::fromHTTPResponse($this->response);
+        }
+
+        return $this->connectorResponse?->getProblemDetail();
+    }
+
+    public function hasProblemDetail(): bool
+    {
+        return $this->getProblemDetail() !== null;
     }
 
     public function getDeveloperInfo(): string

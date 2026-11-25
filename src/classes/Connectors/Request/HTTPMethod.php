@@ -11,7 +11,7 @@ declare(strict_types=1);
 
 namespace Connectors\Request;
 
-use Connectors_ResponseCode;
+use Connectors\Response\ResponseCode;
 
 /**
  * Central registry of the HTTP methods supported by the Connectors
@@ -21,7 +21,7 @@ use Connectors_ResponseCode;
  * whether they carry a request body, and which response codes count
  * as a success for each of them. Adding a new method is a single
  * change here, instead of three separate, easy-to-desynchronize
- * lists spread across {@see \Connectors_Request}.
+ * lists spread across {@see BaseRequest}.
  *
  * `HEAD` and `OPTIONS` are not supported yet, but are anticipated
  * future additions to this registry.
@@ -113,40 +113,40 @@ class HTTPMethod
         switch ($method) {
             case self::GET:
                 return array(
-                    Connectors_ResponseCode::HTTP_OK
+                    ResponseCode::HTTP_OK
                 );
 
             case self::POST:
                 return array(
-                    Connectors_ResponseCode::HTTP_OK,
-                    Connectors_ResponseCode::HTTP_CREATED,
-                    Connectors_ResponseCode::HTTP_ACCEPTED
+                    ResponseCode::HTTP_OK,
+                    ResponseCode::HTTP_CREATED,
+                    ResponseCode::HTTP_ACCEPTED
                 );
 
             case self::PUT:
                 return array(
-                    Connectors_ResponseCode::HTTP_OK,
-                    Connectors_ResponseCode::HTTP_CREATED,
-                    Connectors_ResponseCode::HTTP_ACCEPTED,
-                    Connectors_ResponseCode::HTTP_NO_CONTENT
+                    ResponseCode::HTTP_OK,
+                    ResponseCode::HTTP_CREATED,
+                    ResponseCode::HTTP_ACCEPTED,
+                    ResponseCode::HTTP_NO_CONTENT
                 );
 
             case self::PATCH:
                 return array(
-                    Connectors_ResponseCode::HTTP_OK,
-                    Connectors_ResponseCode::HTTP_ACCEPTED,
-                    Connectors_ResponseCode::HTTP_NO_CONTENT
+                    ResponseCode::HTTP_OK,
+                    ResponseCode::HTTP_ACCEPTED,
+                    ResponseCode::HTTP_NO_CONTENT
                 );
 
             case self::DELETE:
                 return array(
-                    Connectors_ResponseCode::HTTP_OK,
-                    Connectors_ResponseCode::HTTP_NO_CONTENT
+                    ResponseCode::HTTP_OK,
+                    ResponseCode::HTTP_NO_CONTENT
                 );
 
             default:
                 return array(
-                    Connectors_ResponseCode::HTTP_OK
+                    ResponseCode::HTTP_OK
                 );
         }
     }

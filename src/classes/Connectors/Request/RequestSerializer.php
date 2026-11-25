@@ -14,11 +14,8 @@ use Application_Exception;
 use AppUtils\ArrayDataCollection;
 use AppUtils\ConvertHelper\JSONConverter;
 use AppUtils\ConvertHelper\JSONConverter\JSONConverterException;
-use Connectors;
 use Connectors\Connector\ConnectorException;
-use Connectors_Request;
-use Connectors_Request_Method;
-use Connectors_Request_URL;
+use Connectors\Connectors;
 use Mistralys\AppFramework\Helpers\JSONUnserializer;
 
 /**
@@ -48,15 +45,17 @@ class RequestSerializer
     public const string KEY_EXPECTED_CODES = 'expectedCodes';
     public const string KEY_METHOD_NAME = 'methodName';
     public const string KEY_METHOD_VAR = 'methodVar';
+    public const string KEY_TLS_VERIFY = 'tlsVerify';
+    public const string KEY_TLS_CA_FILE = 'tlsCAFile';
 
     /**
-     * @param Connectors_Request $request
+     * @param BaseRequest $request
      * @return string
      *
      * @throws ConnectorException
      * @throws JSONConverterException
      */
-    public static function serialize(Connectors_Request $request) : string
+    public static function serialize(BaseRequest $request) : string
     {
         $data = array(
             self::KEY_REQUEST_TYPE => self::resolveRequestType($request),
@@ -73,10 +72,13 @@ class RequestSerializer
             // resolved effective list: baking the method/registry defaults in
             // force at serialization time would freeze them into the cache,
             // ignoring any later change to those defaults on restore.
-            self::KEY_EXPECTED_CODES => $request->getExpectedResponseCodesOverride() ?? array()
+            self::KEY_EXPECTED_CODES => $request->getExpectedResponseCodesOverride() ?? array(),
+            // Same reasoning as the expected codes: only the overrides.
+            self::KEY_TLS_VERIFY => $request->getTLSSettings()->getVerifyOverride(),
+            self::KEY_TLS_CA_FILE => $request->getTLSSettings()->getCAFileOverride()
         );
 
-        if($request instanceof Connectors_Request_Method)
+        if($request instanceof MethodRequest)
         {
             $data[self::KEY_METHOD_NAME] = $request->getMethod();
             $data[self::KEY_METHOD_VAR] = $request->getMethodVar();
@@ -85,14 +87,14 @@ class RequestSerializer
         return JSONConverter::var2json($data);
     }
 
-    public static function resolveRequestType(Connectors_Request $request) : string
+    public static function resolveRequestType(BaseRequest $request) : string
     {
-        if($request instanceof Connectors_Request_URL)
+        if($request instanceof URLRequest)
         {
             return self::REQUEST_TYPE_URL;
         }
 
-        if($request instanceof Connectors_Request_Method)
+        if($request instanceof MethodRequest)
         {
             return self::REQUEST_TYPE_METHOD;
         }
@@ -110,14 +112,14 @@ class RequestSerializer
 
     /**
      * @param string $json
-     * @return Connectors_Request|NULL
+     * @return BaseRequest|NULL
      *
      * @throws JSONConverterException
      * @throws UnexpectedInstanceException
      * @throws Application_Exception
      * @throws ConnectorException
      */
-    public static function unserialize(string $json) : ?Connectors_Request
+    public static function unserialize(string $json) : ?BaseRequest
     {
         $unserialized = JSONUnserializer::create($json, 'Unserialize cached connector request data.', false)->getData();
 
@@ -168,7 +170,7 @@ class RequestSerializer
                 return null;
             }
 
-            $request = new Connectors_Request_Method(
+            $request = new MethodRequest(
                 $connector,
                 $data->getString(self::KEY_URL),
                 $data->getString(self::KEY_METHOD_NAME),
@@ -181,7 +183,7 @@ class RequestSerializer
         }
         else if($type === self::REQUEST_TYPE_URL)
         {
-            $request = new Connectors_Request_URL(
+            $request = new URLRequest(
                 $connector,
                 $data->getString(self::KEY_URL),
                 $data->getArray(self::KEY_POST_DATA),
@@ -218,6 +220,22 @@ class RequestSerializer
         if(!empty($expectedCodes))
         {
             $request->setExpectedResponseCodes(...$expectedCodes);
+        }
+
+        // Absent keys (legacy payloads) restore as null overrides.
+        $tls = TLSSettings::fromArray(array(
+            TLSSettings::KEY_VERIFY => $data->getKey(self::KEY_TLS_VERIFY),
+            TLSSettings::KEY_CA_FILE => $data->getKey(self::KEY_TLS_CA_FILE)
+        ));
+
+        $verify = $tls->getVerifyOverride();
+        if($verify !== null) {
+            $request->setTLSVerification($verify);
+        }
+
+        $caFile = $tls->getCAFileOverride();
+        if($caFile !== null) {
+            $request->setTLSCAFile($caFile);
         }
 
         return $request;

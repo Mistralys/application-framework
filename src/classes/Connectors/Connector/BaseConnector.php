@@ -12,10 +12,10 @@ use Application_Traits_Loggable;
 use Application_Traits_Simulatable;
 use AppUtils\ClassHelper;
 use AppUtils\ConvertHelper;
-use Connectors_Request;
-use Connectors_Request_Method;
-use Connectors_Request_URL;
-use Connectors_Response;
+use Connectors\Request\BaseRequest;
+use Connectors\Request\MethodRequest;
+use Connectors\Request\URLRequest;
+use Connectors\Response\ConnectorResponse;
 
 abstract class BaseConnector implements ConnectorInterface
 {
@@ -29,7 +29,7 @@ abstract class BaseConnector implements ConnectorInterface
      */
     protected array $params = array();
     protected bool $debug = false;
-    protected ?Connectors_Response $activeResponse;
+    protected ?ConnectorResponse $activeResponse;
 
     public function __construct()
     {
@@ -75,7 +75,6 @@ abstract class BaseConnector implements ConnectorInterface
     abstract public function getURL(): string;
 
     // endregion
-
     /**
      * Creates a new request with the possibility to add parameters
      * that are added as a query string. Expects the endpoint to
@@ -84,11 +83,11 @@ abstract class BaseConnector implements ConnectorInterface
      * @param string $method The endpoint method to call, added as a GET parameter in the request URL
      * @param array<int|string,mixed> $postData The data that will be sent along via POST
      * @param array<int|string,mixed> $getData GET data to append to the URL
-     * @return Connectors_Request_Method
+     * @return MethodRequest
      */
-    protected function createMethodRequest(string $method, array $postData = array(), array $getData = array()): Connectors_Request_Method
+    protected function createMethodRequest(string $method, array $postData = array(), array $getData = array()): MethodRequest
     {
-        return new Connectors_Request_Method($this, $this->getURL(), $method, $postData, $getData);
+        return new MethodRequest($this, $this->getURL(), $method, $postData, $getData);
     }
 
     /**
@@ -97,11 +96,11 @@ abstract class BaseConnector implements ConnectorInterface
      * @param string $url
      * @param array<int|string,mixed> $postData
      * @param array<int|string,mixed> $getData
-     * @return Connectors_Request_URL
+     * @return URLRequest
      */
-    protected function createURLRequest(string $url, array $postData = array(), array $getData = array()): Connectors_Request_URL
+    protected function createURLRequest(string $url, array $postData = array(), array $getData = array()): URLRequest
     {
-        return new Connectors_Request_URL($this, $url, $postData, $getData);
+        return new URLRequest($this, $url, $postData, $getData);
     }
 
     /**
@@ -128,10 +127,10 @@ abstract class BaseConnector implements ConnectorInterface
     }
 
     /**
-     * @param Connectors_Request $request
+     * @param BaseRequest $request
      * @return array<int|string,mixed>|false
      */
-    protected function fetchResponse(Connectors_Request $request): array|false
+    protected function fetchResponse(BaseRequest $request): array|false
     {
         $this->activeResponse = $request->getData();
 
@@ -142,12 +141,12 @@ abstract class BaseConnector implements ConnectorInterface
         return false;
     }
 
-    public function getActiveResponse(): ?Connectors_Response
+    public function getActiveResponse(): ?ConnectorResponse
     {
         return $this->activeResponse;
     }
 
-    public function requireActiveResponse(): Connectors_Response
+    public function requireActiveResponse(): ConnectorResponse
     {
         if (isset($this->activeResponse)) {
             return $this->activeResponse;

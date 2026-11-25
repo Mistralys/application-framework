@@ -7,9 +7,9 @@ namespace Application\API\Connector;
 use Application\Bootstrap\Screen\APIBootstrap;
 use AppUtils\ArrayDataCollection;
 use AppUtils\ClassHelper;
-use Connectors;
 use Connectors\Connector\BaseConnector;
 use Connectors\Connector\ConnectorException;
+use Connectors\Connectors;
 use Connectors\Headers\HTTPHeadersBasket;
 
 class AppAPIConnector extends BaseConnector

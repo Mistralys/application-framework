@@ -310,6 +310,23 @@ abstract class BaseConfigRegistry implements SetConfigSettingInterface
     public const API_MAX_REQUEST_BODY_SIZE = 'APP_API_MAX_REQUEST_BODY_SIZE';
 
     /**
+     * Whether Connectors verify the TLS certificate and host name of
+     * the remote server. Enabled by default.
+     *
+     * @see APP_CONNECTORS_TLS_VERIFY
+     */
+    public const CONNECTORS_TLS_VERIFY = 'APP_CONNECTORS_TLS_VERIFY';
+
+    /**
+     * Path to a CA bundle file Connectors use to verify the remote
+     * server's certificate. An empty value (the default) means the
+     * system CA store is used.
+     *
+     * @see APP_CONNECTORS_TLS_CA_FILE
+     */
+    public const CONNECTORS_TLS_CA_FILE = 'APP_CONNECTORS_TLS_CA_FILE';
+
+    /**
      * @see APP_LDAP_HOST
      */
     public const LDAP_HOST = 'APP_LDAP_HOST';

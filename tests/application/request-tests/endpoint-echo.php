@@ -8,6 +8,10 @@
  *
  * Example: {@see \AppFrameworkTests\Connectors\RequestMethodsLiveHTTPTest}.
  *
+ * The `bodyBase64` field carries the raw body base64-encoded, which
+ * is lossless for binary content. The `body` field is only filled
+ * for bodies that are valid UTF-8, since JSON cannot carry other bytes.
+ *
  * Optional `status` query parameter selects the HTTP status code
  * to answer with (default `200`). A `status=204` sends no body,
  * per HTTP semantics for that status code.
@@ -32,12 +36,15 @@ if ($status === 204) {
 
 header('Content-Type: application/json; charset=utf-8');
 
+$raw = (string)file_get_contents('php://input');
+
 echo JSONConverter::var2json(array(
     'method' => $_SERVER['REQUEST_METHOD'] ?? '',
     'contentType' => $_SERVER['CONTENT_TYPE'] ?? '',
     'contentLength' => $_SERVER['CONTENT_LENGTH'] ?? '',
     'transferEncoding' => $_SERVER['HTTP_TRANSFER_ENCODING'] ?? '',
-    'body' => file_get_contents('php://input')
+    'body' => mb_check_encoding($raw, 'UTF-8') ? $raw : '',
+    'bodyBase64' => base64_encode($raw)
 ));
 
 exit;

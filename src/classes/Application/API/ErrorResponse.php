@@ -12,7 +12,7 @@ use Application\API\Parameters\APIParameterInterface;
 use Application\Application;
 use AppUtils\ArrayDataCollection;
 use AppUtils\OperationResult;
-use Connectors_ResponseCode;
+use Connectors\Response\ResponseCode;
 
 /**
  * Utility class used to configure and send error responses.
@@ -23,7 +23,7 @@ use Connectors_ResponseCode;
  */
 class ErrorResponse
 {
-    private int $httpStatusCode = Connectors_ResponseCode::HTTP_BAD_REQUEST;
+    private int $httpStatusCode = ResponseCode::HTTP_BAD_REQUEST;
     private int $errorCode;
     /**
      * @var callable
@@ -250,12 +250,12 @@ class ErrorResponse
 
     public function makeBadRequest() : self
     {
-        return $this->setHTTPStatusCode(Connectors_ResponseCode::HTTP_BAD_REQUEST);
+        return $this->setHTTPStatusCode(ResponseCode::HTTP_BAD_REQUEST);
     }
 
     public function makeInternalServerError() : self
     {
-        return $this->setHTTPStatusCode(Connectors_ResponseCode::HTTP_INTERNAL_SERVER_ERROR);
+        return $this->setHTTPStatusCode(ResponseCode::HTTP_INTERNAL_SERVER_ERROR);
     }
 
     /**
@@ -265,7 +265,7 @@ class ErrorResponse
      */
     public function makeUnauthorized() : self
     {
-        return $this->setHTTPStatusCode(Connectors_ResponseCode::HTTP_UNAUTHORIZED);
+        return $this->setHTTPStatusCode(ResponseCode::HTTP_UNAUTHORIZED);
     }
 
     /**
@@ -276,7 +276,7 @@ class ErrorResponse
      */
     public function makeForbidden() : self
     {
-        return $this->setHTTPStatusCode(Connectors_ResponseCode::HTTP_FORBIDDEN);
+        return $this->setHTTPStatusCode(ResponseCode::HTTP_FORBIDDEN);
     }
 
     /**
@@ -288,7 +288,7 @@ class ErrorResponse
      */
     public function makeNotFound() : self
     {
-        return $this->setHTTPStatusCode(Connectors_ResponseCode::HTTP_NOT_FOUND);
+        return $this->setHTTPStatusCode(ResponseCode::HTTP_NOT_FOUND);
     }
 
     /**
@@ -300,7 +300,7 @@ class ErrorResponse
      */
     public function makePayloadTooLarge() : self
     {
-        return $this->setHTTPStatusCode(Connectors_ResponseCode::HTTP_REQUEST_ENTITY_TOO_LARGE);
+        return $this->setHTTPStatusCode(ResponseCode::HTTP_REQUEST_ENTITY_TOO_LARGE);
     }
 
     public function send() : never

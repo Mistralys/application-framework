@@ -1,16 +1,21 @@
 <?php
 /**
- * File containing the {@see Connectors_Request_Method} class.
+ * File containing the {@see MethodRequest} class.
  *
  * @package Connectors
- * @see Connectors_Request_Method
+ * @see MethodRequest
  */
 
 declare(strict_types=1);
 
+namespace Connectors\Request;
+
+use Application_Exception;
+use Application_Localization;
 use Connectors\Connector\ConnectorException;
 use Connectors\Connector\ConnectorInterface;
 use Connectors\Headers\HTTPHeadersBasket;
+use Connectors\Response\ConnectorResponse;
 
 /**
  * Method request: handles requests to a specific
@@ -20,7 +25,7 @@ use Connectors\Headers\HTTPHeadersBasket;
  * @subpackage Request
  * @author Sebastian Mordziol <s.mordziol@mistralys.eu>
  */
-class Connectors_Request_Method extends Connectors_Request
+class MethodRequest extends BaseRequest
 {
     protected string $method;
     protected string $methodVar = 'method';
@@ -69,7 +74,7 @@ class Connectors_Request_Method extends Connectors_Request
     }
 
 
-    public function getData() : Connectors_Response
+    public function getData() : ConnectorResponse
     {
         $this->log(sprintf('Method: [%s]', $this->method));
         

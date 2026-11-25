@@ -8,13 +8,16 @@ declare(strict_types=1);
 
 namespace AppFrameworkTests\Connectors;
 
+use Application\ConfigSettings\BaseConfigRegistry;
 use AppFrameworkTestClasses\ApplicationTestCase;
 use ArgumentCountError;
 use Connectors\Connector\ConnectorException;
 use Connectors\Connector\StubConnector;
+use Connectors\Request\BaseRequest;
 use Connectors\Request\HTTPMethod;
-use Connectors_Request;
-use Connectors_Request_URL;
+use Connectors\Request\TLSSettings;
+use Connectors\Request\URLRequest;
+use Connectors\Response\ConnectorResponse;
 use HTTP_Request2;
 use HTTP_Request2_ConnectionException;
 use HTTP_Request2_LogicException;
@@ -23,9 +26,10 @@ use HTTP_Request2_Response;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionProperty;
 use TestDriver\Connectors\RecordingRequest;
+use function boot_define;
 
 /**
- * Tests the transport-level behavior of {@see \Connectors_Request}:
+ * Tests the transport-level behavior of {@see BaseRequest}:
  * verifies that the `HTTP_Request2` instance built by `createRequest()`
  * carries a configured body and POST data for the methods that are
  * meant to support them, and never for `GET`.
@@ -115,7 +119,7 @@ class RequestSendingTest extends ApplicationTestCase
             $request->exposeCreateResponse($response);
             $this->fail('Expected a ConnectorException to be thrown for status 200.');
         } catch (ConnectorException $e) {
-            $this->assertSame(\Connectors_Request::ERROR_REQUEST_FAILED, $e->getCode());
+            $this->assertSame(BaseRequest::ERROR_REQUEST_FAILED, $e->getCode());
             $this->assertTrue($e->hasResponse());
             $this->assertSame($response, $e->getResponse());
         }
@@ -247,9 +251,39 @@ class RequestSendingTest extends ApplicationTestCase
             $request->getData();
             $this->fail('Expected a ConnectorException to be thrown.');
         } catch (ConnectorException $e) {
-            $this->assertSame(Connectors_Request::ERROR_TRANSPORT_FAILURE, $e->getCode());
+            $this->assertSame(BaseRequest::ERROR_TRANSPORT_FAILURE, $e->getCode());
             $this->assertSame($transportException, $e->getPrevious());
             $this->assertSame($request, $e->getRequest());
+        }
+    }
+
+    public function test_getData_transportException_recordsTimeTaken() : void
+    {
+        $connector = new StubConnector();
+        $request = $this->createRecordingRequest($connector);
+        $request->setExceptionToThrow(new HTTP_Request2_ConnectionException('Simulated transport failure'));
+
+        try {
+            $request->getData();
+            $this->fail('Expected a ConnectorException to be thrown.');
+        } catch (ConnectorException $e) {
+            $this->assertSame(BaseRequest::ERROR_TRANSPORT_FAILURE, $e->getCode());
+            $this->assertStringContainsString('Time taken: [', $e->getDeveloperInfo());
+            $this->assertStringContainsString('] seconds.', $e->getDeveloperInfo());
+        }
+
+        $this->assertGreaterThanOrEqual(0.0, $request->getTimeTaken());
+    }
+
+    public function test_getTimeTaken_beforeSend_throws() : void
+    {
+        $request = $this->createRecordingRequest(new StubConnector());
+
+        try {
+            $request->getTimeTaken();
+            $this->fail('Expected a ConnectorException to be thrown.');
+        } catch (ConnectorException $e) {
+            $this->assertSame(BaseRequest::ERROR_NO_REQUEST_SENT_YET, $e->getCode());
         }
     }
 
@@ -264,6 +298,83 @@ class RequestSendingTest extends ApplicationTestCase
         $this->expectException(HTTP_Request2_LogicException::class);
 
         $request->getData();
+    }
+
+    // endregion
+
+    // region: TLS configuration of the transport
+
+    public function test_tls_defaultConfigApplied() : void
+    {
+        $request = $this->createRecordingRequest(new StubConnector());
+        $request->getData();
+
+        $config = $request->getRecordedRequest()?->getConfig();
+
+        $this->assertNotNull($config);
+        $this->assertTrue($config['ssl_verify_peer']);
+        $this->assertTrue($config['ssl_verify_host']);
+        $this->assertEmpty($config['ssl_cafile'] ?? null);
+    }
+
+    public function test_tls_requestOverrideApplied() : void
+    {
+        $request = $this->createRecordingRequest(new StubConnector());
+        $request->setTLSVerification(false);
+        $request->getData();
+
+        $config = $request->getRecordedRequest()?->getConfig();
+        $this->assertNotNull($config);
+        $this->assertFalse($config['ssl_verify_peer']);
+        $this->assertFalse($config['ssl_verify_host']);
+
+        $request = $this->createRecordingRequest(new StubConnector());
+        $request->setTLSVerification(true);
+        $request->getData();
+
+        $config = $request->getRecordedRequest()?->getConfig();
+        $this->assertNotNull($config);
+        $this->assertTrue($config['ssl_verify_peer']);
+        $this->assertTrue($config['ssl_verify_host']);
+
+        $request->resetTLSVerification();
+        $this->assertNull($request->getTLSSettings()->getVerifyOverride());
+    }
+
+    /**
+     * The app setting is resolved to a real constant during boot and
+     * cannot be changed afterwards, so the disabled app setting is
+     * emulated by injecting a settings object whose app fallback
+     * reports verification as disabled. This exercises the
+     * `configureAdapter()` path with a non-overridden request.
+     */
+    public function test_tls_appSettingDisabled() : void
+    {
+        $appDisabled = new class extends TLSSettings {
+            public function isVerificationEnabled() : bool
+            {
+                return $this->getVerifyOverride() ?? false;
+            }
+        };
+
+        $request = $this->createRecordingRequest(new StubConnector());
+        $property = new ReflectionProperty(BaseRequest::class, 'tlsSettings');
+        $property->setValue($request, $appDisabled);
+        $request->getData();
+
+        $config = $request->getRecordedRequest()?->getConfig();
+        $this->assertNotNull($config);
+        $this->assertFalse($config['ssl_verify_peer']);
+        $this->assertFalse($config['ssl_verify_host']);
+
+        // A request override wins over the app setting
+        $request->getTLSSettings()->setVerify(true);
+        $request->getData();
+
+        $config = $request->getRecordedRequest()?->getConfig();
+        $this->assertNotNull($config);
+        $this->assertTrue($config['ssl_verify_peer']);
+        $this->assertTrue($config['ssl_verify_host']);
     }
 
     // endregion
@@ -311,14 +422,14 @@ class RequestSendingTest extends ApplicationTestCase
  * so the body-delivery assertions above can inspect the built
  * `HTTP_Request2` instance without sending an actual HTTP request.
  */
-final class RequestSendingTestRequest extends Connectors_Request_URL
+final class RequestSendingTestRequest extends URLRequest
 {
     public function exposeCreateRequest() : HTTP_Request2
     {
         return $this->createRequest();
     }
 
-    public function exposeCreateResponse(HTTP_Request2_Response $response) : \Connectors_Response
+    public function exposeCreateResponse(HTTP_Request2_Response $response) : ConnectorResponse
     {
         return $this->createResponse($response);
     }

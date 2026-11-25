@@ -12,8 +12,7 @@ namespace Connectors\Response;
 use Application\Application;
 use AppUtils\ArrayDataCollection;
 use AppUtils\ConvertHelper;
-use Connectors_Request;
-use Connectors_Response;
+use Connectors\Request\BaseRequest;
 use HTTP_Request2_Response;
 use Mistralys\AppFramework\Helpers\JSONUnserializer;
 
@@ -32,7 +31,7 @@ class ResponseSerializer
     public const string KEY_BODY = 'body';
     public const string KEY_REQUEST = 'request';
 
-    public static function serialize(Connectors_Response $response) : string
+    public static function serialize(ConnectorResponse $response) : string
     {
         return ConvertHelper::var2json(array(
             self::KEY_STATUS_CODE => $response->getStatusCode(),
@@ -42,7 +41,7 @@ class ResponseSerializer
         ));
     }
 
-    public static function unserialize(string $serialized) : ?Connectors_Response
+    public static function unserialize(string $serialized) : ?ConnectorResponse
     {
         $unserialized = JSONUnserializer::create($serialized, 'Unserialize cached connector response data', false)->getData();
 
@@ -53,7 +52,7 @@ class ResponseSerializer
 
         $data = ArrayDataCollection::create($unserialized);
 
-        $request = Connectors_Request::unserialize($data->getString(self::KEY_REQUEST));
+        $request = BaseRequest::unserialize($data->getString(self::KEY_REQUEST));
         if($request === null)
         {
             return null;
@@ -83,6 +82,6 @@ class ResponseSerializer
         // will interpret it just like it did the original response.
         $response->appendBody($data->getString(self::KEY_BODY));
 
-        return new Connectors_Response($request, $response);
+        return new ConnectorResponse($request, $response);
     }
 }

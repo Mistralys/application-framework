@@ -8,13 +8,14 @@ declare(strict_types=1);
 
 namespace TestDriver\Connectors;
 
-use Connectors_Request_URL;
+use Connectors\Request\BaseRequest;
+use Connectors\Request\URLRequest;
 use HTTP_Request2;
 use HTTP_Request2_Response;
 use Throwable;
 
 /**
- * Test double for {@see \Connectors_Request}, overriding the
+ * Test double for {@see BaseRequest}, overriding the
  * `executeHTTPRequest()` seam to record the `HTTP_Request2` instance
  * it is given, without ever reaching the network.
  *
@@ -26,7 +27,7 @@ use Throwable;
  * @package TestDriver
  * @subpackage Connectors
  */
-class RecordingRequest extends Connectors_Request_URL
+class RecordingRequest extends URLRequest
 {
     private ?HTTP_Request2 $recordedRequest = null;
     private ?HTTP_Request2_Response $cannedResponse = null;

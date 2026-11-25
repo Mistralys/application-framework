@@ -6,7 +6,7 @@ How codebase knowledge is structured and delivered to AI agents working on the A
 
 ## Why Module-Based Context
 
-The Application Framework codebase contains **1,545+ class files** across dozens of modules. A traditional project manifest with a single API surface document and monolithic data-flow descriptions would be too large to fit in an agent's context window and too slow to scan.
+The Application Framework codebase contains **1,645+ class files** across dozens of modules. A traditional project manifest with a single API surface document and monolithic data-flow descriptions would be too large to fit in an agent's context window and too slow to scan.
 
 Instead, the project uses a **two-tier documentation strategy**:
 

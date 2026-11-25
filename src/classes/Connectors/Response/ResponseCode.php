@@ -1,20 +1,24 @@
 <?php
 /**
  * @package Connectors
- * @supackage Response
- * @see Connectors_ResponseCode
+ * @subpackage Response
+ * @see ResponseCode
  */
 
 declare(strict_types=1);
+
+namespace Connectors\Response;
+
+use BasicEnum;
 
 /**
  * List of known HTTP status codes.
  *
  * @package Connectors
- * @supackage Response
+ * @subpackage Response
  * @author Sebastian Mordziol <s.mordziol@mistralys.eu>
  */
-class Connectors_ResponseCode extends BasicEnum
+class ResponseCode extends BasicEnum
 {
     public const int HTTP_CONTINUE = 100;
     public const int HTTP_SWITCHING_PROTOCOLS = 101;

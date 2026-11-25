@@ -8,11 +8,11 @@ use Application\API\APIMethodInterface;
 use AppUtils\ArrayDataCollection;
 use AppUtils\ConvertHelper\JSONConverter;
 use Connectors\Connector\ConnectorException;
+use Connectors\Connector\Method\BasePostMethod;
 use Connectors\Headers\HTTPHeadersBasket;
-use Connectors_Connector_Method_Post;
 use Throwable;
 
-class AppAPIMethod extends Connectors_Connector_Method_Post
+class AppAPIMethod extends BasePostMethod
 {
     /**
      * @param string $methodName

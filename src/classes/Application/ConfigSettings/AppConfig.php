@@ -244,4 +244,27 @@ class AppConfig
             self::getAPIMaxFileContentSize()
         );
     }
+
+    /**
+     * Whether Connectors verify the remote server's TLS certificate.
+     *
+     * @return bool
+     * @see BaseConfigRegistry::CONNECTORS_TLS_VERIFY
+     */
+    public static function isConnectorsTLSVerifyEnabled() : bool
+    {
+        return (bool)boot_constant(BaseConfigRegistry::CONNECTORS_TLS_VERIFY);
+    }
+
+    /**
+     * Path to the CA bundle file used by Connectors, or an empty
+     * string to use the system CA store.
+     *
+     * @return string
+     * @see BaseConfigRegistry::CONNECTORS_TLS_CA_FILE
+     */
+    public static function getConnectorsTLSCAFile() : string
+    {
+        return (string)boot_constant(BaseConfigRegistry::CONNECTORS_TLS_CA_FILE);
+    }
 }

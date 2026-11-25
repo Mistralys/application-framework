@@ -12,7 +12,7 @@ declare(strict_types=1);
 namespace Connectors\Connector\Stub\Method;
 
 use Connectors\Connector\ConnectorException;
-use Connectors_Connector_Method_Get;
+use Connectors\Connector\Method\BaseGetMethod;
 
 /**
  * Pigeon API method: Retrieves all words available in the
@@ -23,7 +23,7 @@ use Connectors_Connector_Method_Get;
  * @subpackage Stub
  * @author Sebastian Mordziol <s.mordziol@mistralys.eu>
  */
-class StubFailureMethod extends Connectors_Connector_Method_Get
+class StubFailureMethod extends BaseGetMethod
 {
     public const int ERROR_CONNECTION_DID_NOT_FAIL = 70101;
     public const int ERROR_CONNECTION_FAILED = 70102;

@@ -1,14 +1,17 @@
 <?php
 /**
- * File containing the {@see Connectors_Connector_Method_Delete} class.
+ * File containing the {@see BasePutMethod} class.
  *
  * @package Connectors
- * @see Connectors_Connector_Method_Delete
+ * @see BasePutMethod
  */
 
 declare(strict_types=1);
 
+namespace Connectors\Connector\Method;
+
 use Connectors\Connector\BaseConnectorMethod;
+use HTTP_Request2;
 
 /**
  * Base class for POST API methods.
@@ -16,10 +19,10 @@ use Connectors\Connector\BaseConnectorMethod;
  * @package Connectors
  * @author Sebastian Mordziol <s.mordziol@mistralys.eu>
  */
-abstract class Connectors_Connector_Method_Delete extends BaseConnectorMethod
+abstract class BasePutMethod extends BaseConnectorMethod
 {
     public function getHTTPMethod() : string
     {
-        return HTTP_Request2::METHOD_DELETE;
+        return HTTP_Request2::METHOD_PUT;
     }
 }

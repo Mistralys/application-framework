@@ -10,12 +10,12 @@ namespace AppFrameworkTests\Connectors;
 
 use AppFrameworkTestClasses\ApplicationTestCase;
 use Connectors\Connector\BaseConnectorMethod;
+use Connectors\Connector\Method\BaseGetMethod;
 use Connectors\Connector\Method\BasePatchMethod;
 use Connectors\Connector\StubConnector;
 use Connectors\Request\HTTPMethod;
-use Connectors_Connector_Method_Get;
-use Connectors_Request_Method;
-use Connectors_Request_URL;
+use Connectors\Request\MethodRequest;
+use Connectors\Request\URLRequest;
 
 /**
  * Tests {@see BaseConnectorMethod}'s `getExpectedResponseCodes()`
@@ -82,7 +82,7 @@ class ConnectorMethodTest extends ApplicationTestCase
 
     public function test_getValidResponseCodes_removedFromGetMethod() : void
     {
-        $this->assertFalse(method_exists(Connectors_Connector_Method_Get::class, 'getValidResponseCodes'));
+        $this->assertFalse(method_exists(BaseGetMethod::class, 'getValidResponseCodes'));
     }
 
     // region: AC-14 — BasePatchMethod
@@ -121,12 +121,12 @@ final class ConnectorMethodTestMethod extends BaseConnectorMethod
         return array(201, 202);
     }
 
-    public function exposeCreateRequest(string $endpoint = '') : Connectors_Request_URL
+    public function exposeCreateRequest(string $endpoint = '') : URLRequest
     {
         return $this->createRequest($endpoint);
     }
 
-    public function exposeCreateMethodRequest(string $methodName) : Connectors_Request_Method
+    public function exposeCreateMethodRequest(string $methodName) : MethodRequest
     {
         return $this->createMethodRequest($methodName);
     }
@@ -139,7 +139,7 @@ final class ConnectorMethodTestMethod extends BaseConnectorMethod
  */
 final class ConnectorMethodTestPatchMethod extends BasePatchMethod
 {
-    public function exposeCreateRequest(string $endpoint = '') : Connectors_Request_URL
+    public function exposeCreateRequest(string $endpoint = '') : URLRequest
     {
         return $this->createRequest($endpoint);
     }

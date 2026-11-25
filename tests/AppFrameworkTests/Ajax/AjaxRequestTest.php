@@ -7,7 +7,7 @@ namespace AppFrameworkTests\Ajax;
 use AppFrameworkTestClasses\ApplicationTestCase;
 use AppFrameworkTestClasses\Traits\ConnectorTestInterface;
 use AppFrameworkTestClasses\Traits\ConnectorTestTrait;
-use Connectors;
+use Connectors\Connectors;
 use PHPUnit\Framework\Attributes\Group;
 use TestDriver\AjaxMethods\AjaxGetTestJSON;
 use TestDriver\Connectors\InternalAjax\GetTestJSONMethod;
