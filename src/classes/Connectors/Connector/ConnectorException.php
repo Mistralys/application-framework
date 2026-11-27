@@ -31,6 +31,8 @@ class ConnectorException extends ConnectorsException
     protected ?HTTP_Request2_Response $response = null;
     protected ?BaseRequest $request = null;
     private ?ConnectorResponse $connectorResponse = null;
+    private ?ProblemDetail $problemDetail = null;
+    private bool $problemDetailResolved = false;
 
     public function __construct(ConnectorInterface $connector, string $message, string $developerInfo = '', int $code = 0, ?Throwable $previous = null)
     {
@@ -68,6 +70,7 @@ class ConnectorException extends ConnectorsException
     public function setResponse(HTTP_Request2_Response $response): self
     {
         $this->response = $response;
+        $this->problemDetailResolved = false;
 
         return $this;
     }
@@ -85,6 +88,8 @@ class ConnectorException extends ConnectorsException
     public function setConnectorResponse(ConnectorResponse $response): self
     {
         $this->connectorResponse = $response;
+        $this->problemDetailResolved = false;
+
         return $this;
     }
 
@@ -101,16 +106,25 @@ class ConnectorException extends ConnectorsException
     /**
      * The RFC 9457 problem details of the failed response, resolved from
      * the attached raw response first, then from the connector response.
+     * Resolved once and cached; attaching a response resets the cache.
      *
      * @return ProblemDetail|null `null` if no response is attached, or it holds no problem.
      */
     public function getProblemDetail(): ?ProblemDetail
     {
-        if (isset($this->response)) {
-            return ProblemDetail::fromHTTPResponse($this->response);
+        if ($this->problemDetailResolved) {
+            return $this->problemDetail;
         }
 
-        return $this->connectorResponse?->getProblemDetail();
+        if (isset($this->response)) {
+            $this->problemDetail = ProblemDetail::fromHTTPResponse($this->response);
+        } else {
+            $this->problemDetail = $this->connectorResponse?->getProblemDetail();
+        }
+
+        $this->problemDetailResolved = true;
+
+        return $this->problemDetail;
     }
 
     public function hasProblemDetail(): bool

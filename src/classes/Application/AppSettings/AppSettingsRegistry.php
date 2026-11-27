@@ -9,6 +9,7 @@ use Application\AppSettings\Events\RegisterAppSettingsEvent;
 use Application_Driver;
 use AppUtils\ClassHelper;
 use AppUtils\Collections\BaseStringPrimaryCollection;
+use Connectors\Request\KillSwitchTLSDefaults;
 use DeeplHelper;
 use UI_MarkupEditorInfo;
 
@@ -82,6 +83,12 @@ class AppSettingsRegistry extends BaseStringPrimaryCollection
             DeeplHelper::APP_SETTING_PROXY_URL,
             AppSettingDef::SETTING_TYPE_STRING,
             t('The proxy URL used for DeepL API requests when the proxy is enabled. Overrides the boot constant if set.')
+        ));
+
+        $this->registerItem(new AppSettingDef(
+            KillSwitchTLSDefaults::APP_SETTING_DISABLE_VERIFICATION,
+            AppSettingDef::SETTING_TYPE_BOOLEAN,
+            t('Emergency override: disables TLS verification for all Connectors requests that have no per-request override. It cannot enable verification. Switch it off again once the cause is fixed.')
         ));
 
         // Allow the application to register any custom settings

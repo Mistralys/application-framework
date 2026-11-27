@@ -133,7 +133,7 @@ abstract class BaseRequest implements Application_Interfaces_Loggable
         $this->url = $info->getNormalized();
         $this->connector = $connector;
         $this->cache = new RequestCache($this);
-        $this->tlsSettings = new TLSSettings();
+        $this->tlsSettings = $this->createTLSSettings();
         $this->id = $id ?? $this->createID();
 
         if (!empty($postData)) {
@@ -297,27 +297,6 @@ abstract class BaseRequest implements Application_Interfaces_Loggable
     public function getRequest(): ?HTTP_Request2
     {
         return $this->request;
-    }
-
-    /**
-     * @throws ConnectorException
-     */
-    protected function requireResponse(): void
-    {
-        if (isset($this->response)) {
-            return;
-        }
-
-        $ex = new ConnectorException(
-            $this->connector,
-            'No request sent yet',
-            'Cannot access some information before the request has been sent using the [getData] method.',
-            self::ERROR_NO_REQUEST_SENT_YET
-        );
-
-        $ex->setRequest($this);
-
-        throw $ex;
     }
 
     /**
@@ -1022,10 +1001,11 @@ abstract class BaseRequest implements Application_Interfaces_Loggable
         $this->tlsSettings->applyTo($req, $this->connector);
 
         $this->log(sprintf(
-            'TLS verification: [%s] (source: %s), CA file: [%s].',
+            'TLS verification: [%s] (source: %s), CA file: [%s] (source: %s).',
             bool2string($this->tlsSettings->isVerificationEnabled()),
-            $this->tlsSettings->getSource(),
-            $this->tlsSettings->getCAFile() ?? 'none'
+            $this->tlsSettings->getVerifySource(),
+            $this->tlsSettings->getCAFile() ?? 'none',
+            $this->tlsSettings->getCAFileSource()
         ));
 
         if(!$this->tlsSettings->isVerificationEnabled()) {
@@ -1085,6 +1065,19 @@ abstract class BaseRequest implements Application_Interfaces_Loggable
         $this->tlsSettings->setCAFile(null);
 
         return $this;
+    }
+
+    /**
+     * Creates the TLS settings of this request. This is the single place
+     * where the production TLS wiring is decided, and the seam for
+     * subclasses and tests: overrides should wrap the settings of, or
+     * call, the parent implementation.
+     *
+     * @return TLSSettings
+     */
+    protected function createTLSSettings(): TLSSettings
+    {
+        return new TLSSettings(null, null, new KillSwitchTLSDefaults(new AppConfigTLSDefaults()));
     }
 
     public function getTLSSettings(): TLSSettings

@@ -361,6 +361,10 @@ $connector = Connectors::createConnector(MyConnector::class);
 $connectorWithArgs = Connectors::createConnector(MyConnector::class, array('argument1', 42));
 ```
 
+Short connector IDs (e.g. `Connectors::createConnector('Foo')`) resolve through
+the `Connectors_Connector_` class name prefix, for both `createConnector()` and
+`connectorExists()`.
+
 ### Checking if a connector exists
 
 ```php
@@ -378,6 +382,14 @@ Connectors::connectorExists()
 accepts any JSON object. For other media types (e.g. plain `application/json`,
 as sent by CoMa and Pigeon), the JSON object must have a non-empty string
 `type` or `title` member. Anything else is not a problem and yields `null`.
+Bodies prefixed with a UTF-8 BOM are accepted.
+
+`ConnectorException::getProblemDetail()` caches its result like the response
+does; attaching a response with `setResponse()` or `setConnectorResponse()`
+resets the cache.
+
+**Escaping:** `getUserMessage()` returns untrusted remote text. Escape it on
+render (e.g. into HTML).
 
 **Access:**
 
@@ -404,8 +416,11 @@ and detail.
 ## TLS Verification
 
 Requests verify the server's TLS certificate and host name by default
-(Breaking-L change since v7.9.0; previously verification was always off).
-The policy is handled by `Connectors\Request\TLSSettings`.
+(Breaking change since v7.9.0; previously verification was always off).
+The policy is handled by `Connectors\Request\TLSSettings`, which falls back
+to a `TLSDefaultsInterface` for every value without a per-request override.
+The production implementation is `AppConfigTLSDefaults` (reads the app
+settings below). The interface reports an origin for each value separately.
 
 **App settings** (in `config-local.php` or via the config class):
 
@@ -429,8 +444,86 @@ does not exist or is not readable fails building the request with a
 (`BaseRequest::ERROR_TLS_CA_FILE_NOT_FOUND`). The effective policy is part of
 the request cache hash and is serialized as per-request overrides only.
 
+**Wiring point:** `BaseRequest::createTLSSettings()` is the single place where
+the production TLS wiring is decided, and the seam for subclasses and tests.
+Overrides should wrap or call the parent implementation.
+
+**Sources:** `getVerifySource()` and `getCAFileSource()` on `TLSSettings` report
+whether each effective value comes from the request override or from the
+defaults; both appear in the request log line ("TLS verification: ...").
+
+**Trust boundary:** serialized requests carry the per-request TLS overrides
+(`verify`, `caFile`). Only restore serialized requests from a trusted store,
+since a tampered payload could disable verification or point to another CA file.
+
 Preferred fix for servers with a private CA: configure the CA file rather than
 disabling verification.
+
+### Emergency kill switch
+
+The app setting `connectors_tls_verification_disabled` (boolean) turns TLS
+verification off for Connectors requests at runtime, without a deployment.
+It exists for applications whose configuration lives in code, where the boot
+setting cannot be changed without a redeploy.
+
+- **Where to toggle:** the application's `AppSettingsDevelMode` admin screen.
+- **When it takes effect:** for every request object created after the change.
+  The setting is read once per request object (lazily, on first use) and
+  memoized, so one request never sees two different answers.
+- **One-way:** it can only disable verification. Off, unset or deleted, the
+  boot setting (`APP_CONNECTORS_TLS_VERIFY`) decides; it never enables
+  verification where the boot setting disables it.
+- **Precedence:** request override > kill switch > boot setting.
+- **Visibility:** the request log names `runtime kill switch` as the source of
+  the verification flag, and the usual per-request "verification is DISABLED"
+  warning is logged. The source is only reported as the kill switch when it is
+  what disables verification (the boot setting was enabled).
+- **Fail-secure:** if the settings store cannot be read, the switch counts as
+  off, the failure is logged as an error and the request proceeds.
+- **Wiring:** `BaseRequest::createTLSSettings()` wraps `AppConfigTLSDefaults`
+  in `KillSwitchTLSDefaults`. Subclasses overriding `createTLSSettings()` must
+  wrap or call the parent, otherwise the switch does not apply to them.
+- **Switch it off again** once the cause (certificate, CA bundle) is fixed.
+- **Not reached:** clients that bypass `BaseRequest`, such as the DeepL SDK in
+  `DeeplHelper`, and consumer code that builds `HTTP_Request2` directly.
+
+### Certificate trust in managed environments
+
+**Default: the machine's trust store.** Without a CA file, verification uses
+the trust store that PHP and libcurl use on the machine (the system or libcurl
+CA bundle, as set by `curl.cainfo` / `openssl.cafile`). In OPS-run clusters,
+that store is maintained on the machines themselves, so certificate trust is an
+infrastructure concern and normally needs no application configuration.
+
+**Firewall allow-listing is not certificate trust.** Network allow-listing
+decides whether a connection may be opened at all. It says nothing about
+whether the server certificate is trusted. A host that is reachable can still
+fail verification.
+
+**Proxies.** HTTPS requests are tunnelled through an HTTP proxy, so the
+certificate verified is the one of the end server, not the proxy's. A
+TLS-inspecting proxy (one that re-signs traffic) presents its own certificate;
+its CA must be installed in the machines' trust store, otherwise verification
+fails.
+
+**CA file: only where the issuing CA is missing.** Use
+`APP_CONNECTORS_TLS_CA_FILE` (or `setTLSCAFile()` for a single request) only
+for environments whose trust store lacks the issuing CA. A CA file *replaces*
+the trust store for that request; it does not add to it, so it must contain
+every CA the target server's chain needs.
+
+To find out which locations PHP uses for the trust store:
+
+```bash
+php -r 'var_dump(openssl_get_cert_locations());'
+```
+
+**Declined: certificate management in the application UI.** A UI-managed CA
+store would need database storage, writing the bundle to a file, merging it
+with the system bundle, an edit right of its own, and expiry checks. That is
+considerable upkeep for a gap that belongs to the infrastructure, and no known
+environment has it. Environments with special needs can supply their own
+policy through `TLSDefaultsInterface` (see `createTLSSettings()` above).
 
 ## Configuring a Proxy Server
 

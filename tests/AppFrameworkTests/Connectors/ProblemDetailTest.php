@@ -91,6 +91,28 @@ final class ProblemDetailTest extends ApplicationTestCase
         $this->assertNull(ProblemDetail::fromJSON($body));
     }
 
+    public function test_fromJSON_bomPrefixedBody() : void
+    {
+        $bom = "\xEF\xBB\xBF";
+
+        $problem = ProblemDetail::fromJSON($bom . '{"type": "urn:test:a", "title": "Title", "foo": "bar"}');
+
+        $this->assertNotNull($problem);
+        $this->assertSame('urn:test:a', $problem->getType());
+        $this->assertSame('Title', $problem->getTitle());
+        $this->assertSame('bar', $problem->getExtension('foo'));
+
+        $this->assertNull(ProblemDetail::fromJSON($bom . '[{"title": "Foo"}]'));
+        $this->assertNull(ProblemDetail::fromJSON($bom . '"text"'));
+    }
+
+    public function test_fromHTTPResponse_malformedProblemJson() : void
+    {
+        $response = $this->createResponse(500, ProblemDetail::MEDIA_TYPE, '{"title": "Broken');
+
+        $this->assertNull(ProblemDetail::fromHTTPResponse($response));
+    }
+
     public function test_defaultsAndTypeRules() : void
     {
         $empty = ProblemDetail::fromArray(array());

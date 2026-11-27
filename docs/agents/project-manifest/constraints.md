@@ -40,8 +40,8 @@ class ModulesOverviewGenerator
 
 ### Migration Status
 
-- **~1,137 files use namespaces** (69%).
-- **~510 files still use the legacy convention** (31%).
+- **1,649 PHP files** under `src/classes`: **1,139 use namespaces** (69%) and **510 still use the legacy convention** (31%, files without a `namespace` declaration). Refreshed 2026-11-27.
+- **This is the only place these numbers are maintained.** Other documents describe the size qualitatively and link here; refresh the figures here after a namespace migration.
 - Legacy classes are concentrated in older modules: Admin screens, AjaxMethods, DBHelper UI, and various Application subsystems.
 - Migration is incremental — legacy classes may reference namespaced classes and vice versa.
 
@@ -619,6 +619,10 @@ a reference to the singleton never ends up pointing at stale, detached data.
 - **Parse RFC 9457 errors with `ProblemDetail`.** Use
   `ConnectorResponse::getProblemDetail()` / `ConnectorException::getProblemDetail()`
   (`Connectors\Response\ProblemDetail`); never write a per-connector copy of the parser.
+- **Remote document parsers are lenient.** Parsers for remote documents (such as
+  `ProblemDetail`) return `null` instead of throwing, check the JSON object notation up
+  front, and tolerate a UTF-8 BOM. Remote text coming out of them is untrusted and must be
+  escaped on render.
 - **Never set `ssl_verify_*` directly.** TLS verification is controlled by
   `Connectors\Request\TLSSettings`, via the request (`setTLSVerification()`,
   `setTLSCAFile()`) or the app settings (`setConnectorsTLSVerify()`,

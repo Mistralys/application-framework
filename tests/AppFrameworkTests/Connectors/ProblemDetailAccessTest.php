@@ -97,4 +97,48 @@ final class ProblemDetailAccessTest extends ApplicationTestCase
         $this->assertNull($e->getProblemDetail());
         $this->assertFalse($e->hasProblemDetail());
     }
+
+    public function test_exceptionGetProblemDetail_isCached() : void
+    {
+        $e = new ConnectorException(new StubConnector(), 'Failure');
+        $e->setResponse($this->createResponse(409, 'application/problem+json', self::PROBLEM_BODY));
+
+        $first = $e->getProblemDetail();
+
+        $this->assertNotNull($first);
+        $this->assertSame($first, $e->getProblemDetail());
+        $this->assertTrue($e->hasProblemDetail());
+        $this->assertSame($first, $e->getProblemDetail());
+    }
+
+    private function getProblemType(ConnectorException $e) : ?string
+    {
+        return $e->getProblemDetail()?->getType();
+    }
+
+    public function test_exceptionGetProblemDetail_resetBySetters() : void
+    {
+        $otherBody = '{"type": "urn:problem:test:other", "title": "Other"}';
+
+        $e = new ConnectorException(new StubConnector(), 'Failure');
+        $e->setResponse($this->createResponse(409, 'application/problem+json', self::PROBLEM_BODY));
+
+        $this->assertSame('urn:problem:test:conflict', $this->getProblemType($e));
+
+        $e->setResponse($this->createResponse(400, 'application/problem+json', $otherBody));
+
+        $this->assertSame('urn:problem:test:other', $this->getProblemType($e));
+
+        // Without a raw response, the connector response is used.
+        $request = $this->createRequest($this->createResponse(200, 'text/html', ''));
+        $e2 = new ConnectorException(new StubConnector(), 'Failure');
+
+        $this->assertFalse($e2->hasProblemDetail());
+
+        $e2->setConnectorResponse(new ConnectorResponse($request, $this->createResponse(409, 'application/problem+json', self::PROBLEM_BODY)));
+        $this->assertSame('urn:problem:test:conflict', $this->getProblemType($e2));
+
+        $e2->setConnectorResponse(new ConnectorResponse($request, $this->createResponse(400, 'application/problem+json', $otherBody)));
+        $this->assertSame('urn:problem:test:other', $this->getProblemType($e2));
+    }
 }

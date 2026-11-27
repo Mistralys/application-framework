@@ -20,6 +20,7 @@ use HTTP_Request2_Response;
  * Parsing is lenient: input that cannot be interpreted as a problem
  * yields `null` from the JSON and HTTP factories instead of an
  * exception, so callers can fall back to a general error message.
+ * A body prefixed with a UTF-8 byte order mark is tolerated.
  *
  * Responses with the media type {@see self::MEDIA_TYPE} accept any JSON
  * object. For other media types (services such as CoMa and Pigeon send
@@ -40,6 +41,8 @@ final class ProblemDetail
     public const string KEY_INSTANCE = 'instance';
 
     public const string TYPE_ABOUT_BLANK = 'about:blank';
+
+    private const string UTF8_BOM = "\xEF\xBB\xBF";
 
     private const array STANDARD_KEYS = array(
         self::KEY_TYPE,
@@ -87,6 +90,12 @@ final class ProblemDetail
     public static function fromJSON(string $body, ?int $httpStatus = null, bool $requireStandardMember = true) : ?self
     {
         $body = trim($body);
+
+        // RFC 8259 section 8.1 lets parsers ignore a leading BOM,
+        // and trim() does not remove it.
+        if(str_starts_with($body, self::UTF8_BOM)) {
+            $body = trim(substr($body, strlen(self::UTF8_BOM)));
+        }
 
         // A JSON array or scalar is not a problem document, and an
         // empty array cannot be told apart from an empty object once
@@ -272,6 +281,9 @@ final class ProblemDetail
      * - Title blank, detail present: the trimmed detail alone.
      * - Detail blank, or equal to the (trimmed) title: the trimmed title alone.
      * - Both present and different: `'{title}: {detail}'`.
+     *
+     * The text is untrusted remote content: the caller must escape it
+     * when rendering it, e.g. into HTML.
      */
     public function getUserMessage() : string
     {

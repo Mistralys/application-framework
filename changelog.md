@@ -12,7 +12,12 @@
 - Connectors: `PATCH` support and `BasePatchMethod`.
 - Connectors: The curl adapter now delivers bodies for `PATCH`, `DELETE` and other custom methods, and no longer sends chunked `PUT`s with a `Content-Length` header.
 - Connectors: TLS verification is now enabled by default, controlled by the new `TLSSettings` class, the `APP_CONNECTORS_TLS_VERIFY` / `APP_CONNECTORS_TLS_CA_FILE` settings, and per-request overrides (`setTLSVerification()`, `setTLSCAFile()`).
+- Connectors: TLS fallbacks are now supplied by an injectable `TLSDefaultsInterface` (default `AppConfigTLSDefaults`), and `BaseRequest::createTLSSettings()` is the overridable factory.
+- Connectors: `TLSSettings` now reports the origin of each value separately via `getVerifySource()` and `getCAFileSource()`.
 - Connectors: Problem details (RFC 9457) are now accessible via `getProblemDetail()` / `hasProblemDetail()` on `ConnectorResponse` and `ConnectorException`.
+- Connectors: `ConnectorException::getProblemDetail()` now resolves once and caches the result, like `ConnectorResponse`.
+- Connectors: `ProblemDetail` now accepts response bodies prefixed with a UTF-8 BOM.
+- Connectors: New app setting `connectors_tls_verification_disabled`, a one-way runtime kill switch that disables TLS verification for requests without an override (see the Connectors README).
 - Connectors: The request cache key now also covers the configured body and the effective expected response codes.
 - Connectors: Request serialization now keeps the configured body, expected response codes, and - for method requests - the API method name and `methodVar`.
 
@@ -21,9 +26,12 @@
 Connectors now verify TLS certificates and host names by default. Requests to servers with
 self-signed, internal-CA or otherwise invalid certificates now fail where they previously
 succeeded. Remedies: disable verification per environment with `setConnectorsTLSVerify(false)`
-(app setting `APP_CONNECTORS_TLS_VERIFY`), or per request with `setTLSVerification(false)`.
+(app setting `APP_CONNECTORS_TLS_VERIFY`), per request with `setTLSVerification(false)`, or, immediately
+and without a deployment, with the runtime app setting `connectors_tls_verification_disabled`.
 The preferred fix is to provide the CA bundle via `setConnectorsTLSCAFile()` or
 `setTLSCAFile()`; a configured CA file that is missing fails with code `339010`.
+
+The protected `BaseRequest::requireResponse()` (legacy `Connectors_Request::requireResponse()`) was removed as dead code. Use `requireSendAttempted()` instead.
 
 The legacy `Connectors_*` classes were renamed and moved into the `Connectors` namespace, with no
 compatibility aliases. Consuming code must switch to the new names; `Connectors\Connectors` keeps its

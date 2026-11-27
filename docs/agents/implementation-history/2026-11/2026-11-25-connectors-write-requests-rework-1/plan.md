@@ -1,8 +1,8 @@
 # Plan
 
 ## Plan Audit Cycles
-- Audits: none — Plan Auditor v1.13.1
-- Architectural Reviews: none — Plan Architect Reviewer v2.5.2
+- Audits: 2 (Sonnet 5.5 ×2) — Plan Auditor v1.14.0
+- Architectural Reviews: 1 (Sonnet 5.5 ×1) — Plan Architect Reviewer v2.6.0
 
 ## Prior Project Context
 
@@ -18,6 +18,7 @@
   - Insight `4151d814` (PEAR `setAdapter()` class-name mangling) names `Connectors_Request::configureAdapter()`, which this plan renames. See Knowledge Base Reconciliation.
   - Insight `06fb83c1` (PHPUnit 13 `@dataProvider`) prompted a repo-wide check. No docblock data providers remain, so there is nothing to migrate.
   - Insight `7d13934f` ("shit in, shit out") shapes the lenient problem-detail parsing.
+- **Post-execution design review (2026-11-26).** The architectural review (`design-review.md`) ran after this plan had been executed and committed. Its findings are integrated here as recorded decisions. They change no step that already shipped. The code-level follow-ups they raise are listed in Deferred Items 9–11: caching the problem detail on `ConnectorException` is already carried by `docs/agents/plans/2026-11-25-connectors-write-requests-rework-2/`, and documenting and testing the cache-hit timing case is a candidate for it.
 
 ## Knowledge Base Reconciliation
 
@@ -27,7 +28,7 @@
 
 ## Summary
 
-This rework addresses the actionable items of `docs/agents/plans/2026-11-23-connectors-write-requests/synthesis.md`. It also promotes the parent plan's long-term deferred and out-of-scope items into funded steps. There are five parts:
+This rework addresses the actionable items of `docs/agents/implementation-history/2026-11/2026-11-23-connectors-write-requests/synthesis.md` (planned while it still sat under `docs/agents/plans/`). It also promotes the parent plan's long-term deferred and out-of-scope items into funded steps. There are five parts:
 
 1. **Namespaces.** The 11 remaining legacy Connectors classes become namespaced classes under a hard rename. A Rector class map ships with the framework so consumers such as the HCP Editor can migrate mechanically.
 2. **TLS verification.** The hardcoded `ssl_verify_peer = false` / `ssl_verify_host = false` is replaced by a dedicated TLS settings object. It reads two new app settings (verification on by default, optional CA bundle) and accepts per-request overrides. This is a Breaking-L change.
@@ -83,7 +84,7 @@ Class map (single source of truth):
 - **New** `tools/rector/connectors-v7.9-rename.php` is a Rector config that loads the map into `RenameClassRector`. It is used twice:
   - The framework runs it once over its own `src/` and `tests/` to perform the rename (step 2).
   - Consumers run it from the installed package: `vendor/bin/rector process <paths> --config vendor/mistralys/application_framework/tools/rector/connectors-v7.9-rename.php`.
-- A guard test asserts four things: every map target exists, no map source exists, every PHP file under `src/classes/Connectors/` declares a namespace, and the map covers no class twice.
+- A guard test asserts five things: every map target exists, no map source exists, every PHP file under `src/classes/Connectors/` declares a namespace, the map covers no class twice, and the Rector config loads the map.
 - The lookup prefix `'Connectors_Connector_'` in `Connectors::createConnector()` and `connectorExists()` stays. It resolves *consumer* connector classes by short ID (the Editor still has `Connectors_Connector_Redis` etc.). It is not a framework class name.
 
 ### 2. TLS verification
@@ -95,7 +96,7 @@ Class map (single source of truth):
 - **New** `Connectors\Request\TLSSettings` (`src/classes/Connectors/Request/TLSSettings.php`) owns the request's TLS policy:
   - Per-request overrides, both nullable: `?bool $verify` and `?string $caFile`. `null` falls back to the app setting.
   - `isVerificationEnabled()` and `getCAFile(): ?string` return the effective values. `getSource()` reports whether they come from the request or the app.
-  - `applyTo(HTTP_Request2 $req)` sets `ssl_verify_peer`, `ssl_verify_host` and `ssl_cafile`. Before applying, it checks that an effective CA file exists and is readable; otherwise it throws `ConnectorException` with new code `BaseRequest::ERROR_TLS_CA_FILE_NOT_FOUND = 339010`.
+  - `applyTo(HTTP_Request2 $request, ConnectorInterface $connector): void` sets `ssl_verify_peer`, `ssl_verify_host` and `ssl_cafile`. Before applying, it checks that an effective CA file exists and is readable; otherwise it throws `ConnectorException` with new code `BaseRequest::ERROR_TLS_CA_FILE_NOT_FOUND = 339010`. The `$connector` parameter exists only for that exception: `ConnectorException` takes the connector as its first constructor argument, and `TLSSettings` holds no reference to the request or its connector.
   - `getHashData(): array` feeds the cache key.
   - `toArray()`/`fromArray()` serve the serializer.
 - **`BaseRequest` API:**
@@ -105,6 +106,11 @@ Class map (single source of truth):
 - **`configureAdapter()`** keeps adapter and redirect handling and delegates TLS to `TLSSettings::applyTo()`. It logs the effective policy and its source, and logs a distinct line whenever verification is disabled.
 - **Cache hash** includes `TLSSettings::getHashData()`, the effective verification flag and CA file. A response fetched without verification is never served from cache to a request that requires it. This follows the synthesis's rule "hash every input that gates whether a cached response was valid".
 - **`RequestSerializer`** persists the two overrides (`tlsVerify`, `tlsCAFile`). Legacy payloads restore with `null` overrides, i.e. the app default.
+- **Policy scope: two layers, no connector layer.** The policy has an app-wide layer (the two settings) and a per-request layer (the overrides). A connector-level default, where a connector declares its host's TLS policy once for every request it creates, is deliberately not added. The Editor is today's only consumer with TLS overrides, and none of them is host-specific:
+  - `hcp-editor/assets/classes/Coma/Connector/BaseComaWriteMethod.php` L62–L63 turns verification off entirely for CoMa writes.
+  - `hcp-editor/assets/classes/Maileditor/AjaxMethods/MailsCheckURLs.php` L44–L45 does the same, but on a raw `HTTP_Request2` for arbitrary mail URLs, outside the Connectors module.
+
+  CoMa and Pigeon are inter-service calls inside an OPS-managed cluster, where certificate trust comes from the machines' system CA store. With verification on and the system store as the default, the expected Editor migration therefore just drops its overrides, with no per-host CA. If an environment does need a private CA, `APP_CONNECTORS_TLS_CA_FILE` covers it per environment. A connector-level hook has no consumer until the Editor's migration shows that its hosts need different policies. See Considered Alternatives and Deferred Items.
 
 ### 3. RFC 9457 problem details
 
@@ -129,8 +135,14 @@ Class map (single source of truth):
 
 ### 4. Failure-path timing
 
-- `BaseRequest` tracks whether a send was attempted (new `private bool $sendAttempted`). It is set in `handleRequestCompleted()`.
+- `BaseRequest` tracks whether a send was attempted (new `private bool $sendAttempted`). It is set in `handleRequestCompleted()`, together with `$timeTaken`, and nowhere else.
 - `getTimeTaken()` now requires a completed attempt instead of a response. It still throws `339005` before any send. `requireResponse()` stays for the accessors that genuinely need a response.
+- **Cache hits.** `getData()` returns a cached response before `handleRequestCompleted()` runs, so a cache hit records no attempt. `getTimeTaken()` then throws `339005`, just as it did before this plan, because a cache hit never set the request's response either. No time was spent on the wire, so there is no value to report. The shipped docblock and tests do not yet state or pin this case (Deferred Items).
+- **Why a flag rather than `?float $timeTaken`.** A nullable `$timeTaken` (null = not sent) would remove the second field. The flag is kept for two reasons:
+  - `$timeTaken` is a `protected float` that subclasses can read, so changing its type would be a subclass-visible break with no consumer asking for it. The flag is `private`.
+  - The two fields only change together, in one method (`handleRequestCompleted()`), so they cannot disagree in practice.
+
+  See Considered Alternatives.
 - The `339009` developer info also states the elapsed time.
 
 ### 5. QA coverage
@@ -160,12 +172,14 @@ Class map (single source of truth):
 | Manager class name | `Connectors\Connectors` | `Connectors\ConnectorsManager`, `Connectors\ConnectorFactory` | Keeping the short name leaves every consumer call site unchanged beyond the import, following the `DeeplHelper\DeeplHelper` precedent. |
 | Response class name | `Connectors\Response\ConnectorResponse` | `Connectors\Response\Response`, `Connectors\Response` (class at module root) | `Response\Response` is ambiguous beside `HTTP_Request2_Response`. A class and namespace both named `Connectors\Response` would be confusing. |
 | TLS default | Verification on | Off by default, opt-in | User ruling: secure by default, Breaking-L. |
+| TLS policy layers | App settings plus a per-request override | (a) An extra connector-level default (an overridable hook on `BaseConnector`/`BaseConnectorMethod` that pre-configures the `TLSSettings` of each request it creates); (b) per-request only, with no app settings | (a) would let a connector declare its host's CA once, but it has no consumer: the Editor's only overrides turn verification off wholesale and are not host-specific, and its cluster gets trust from the system CA store (Approach §2). It stays an additive extension for later (Deferred Items). (b) would force every consumer call site to change. |
 | TLS policy holder | Dedicated `TLSSettings` class | Properties and inline logic in `BaseRequest::configureAdapter()` | Three consumers plus a named growth path (client certificates) justify the class, and it keeps the request class from growing. |
 | TLS granularity | One flag for peer and host | Separate `verifyPeer` / `verifyHost` settings | A separate host flag invites the insecure half-measure and has no consumer. |
 | TLS in cache hash | Included | Excluded, since it is not part of the wire request | A response cached by an unverified request must not satisfy a verifying one. This follows the synthesis's cache-validity rule. |
 | Problem-detail detection | `application/problem+json` always; plain JSON only with a valid `type`/`title` | Media type only; any JSON object | Media type only would miss services that label problems `application/json`. Any JSON object would turn ordinary error payloads into empty problems. |
 | Problem-detail access | Value object plus `getProblemDetail()` on response and exception | Response subclass (`PigeonErrorResponse` style); exception-only accessor | A subclass forces the response type before parsing. Exception-only misses callers who handle status themselves. |
 | Elapsed time on failure | `getTimeTaken()` readable after any completed attempt | Assert via reflection in the test only | Reflection would test a value no caller can read. |
+| Send-attempt state | `private bool $sendAttempted` beside the existing `protected float $timeTaken` | Make `$timeTaken` a `?float` (null = not sent) and drop the flag | The nullable removes a second field, but it retypes a protected property that subclasses can read, and the log lines that format the value would need null handling. Both fields are written only in `handleRequestCompleted()`, so they cannot drift apart. Either shape leaves a cache hit as "not sent" (Approach §4). |
 | Binary body echo | Add a `bodyBase64` field to the echo endpoint | Make the endpoint echo raw bytes for a query flag | Base64 keeps the endpoint's single JSON contract and is lossless. |
 
 ## Pattern Alignment
@@ -174,13 +188,15 @@ Class map (single source of truth):
 - **Follows** area-prefixed collaborator names inside `Request/` and `Response/` (`src/classes/Connectors/Request/RequestSerializer.php`, `src/classes/Connectors/Response/ResponseSerializer.php`).
 - **Follows** the module-named manager class (`src/classes/DeeplHelper/DeeplHelper.php`).
 - **Follows** the four-part app-setting pattern (`BaseConfigRegistry` / `Bootstrap::registerConfigSettings()` / `SetAppConfigSettingTrait` / `AppConfig`), as used by `API_MAX_FILE_CONTENT_SIZE`, and the App config screen sections (`src/classes/Application/Environments/Admin/Screens/AppConfigMode.php`).
-- **Follows** nullable per-request overrides with a reset method (`setExpectedResponseCodes()`/`resetExpectedResponseCodes()` in `src/classes/Connectors/Request.php`).
-- **Follows** `3390xx` request error codes (`src/classes/Connectors/Request.php` L35–L40) for the new `339010`.
+- **Follows** nullable per-request overrides with a reset method (`setExpectedResponseCodes()`/`resetExpectedResponseCodes()` in `src/classes/Connectors/Request/BaseRequest.php`, formerly `src/classes/Connectors/Request.php`).
+- **Follows** `3390xx` request error codes (the `ERROR_*` constants in `src/classes/Connectors/Request/BaseRequest.php`, formerly `src/classes/Connectors/Request.php` L35–L40) for the new `339010`.
 - **Follows** the recording-double test seam (`tests/application/assets/classes/TestDriver/Connectors/RecordingRequest.php`) and the `live-http` group convention (`docs/agents/project-manifest/testing.md` L403).
 - **Departs** from the `_deprecated/` convention for retired classes (`src/classes/_deprecated/`). This is justified in Rationale: shims cannot preserve type compatibility for framework-created instances, and the user ruled for a hard rename.
 - **New pattern:** a shipped consumer migration set under `tools/rector/`. No precedent exists. It is justified by the ~50 Editor files that reference the renamed classes, and it is named per version (`connectors-v7.9-*`) so later namespace migrations can add their own map beside it.
 
 ## Structural Improvements
+
+The Structure column names the pre-move paths observed at planning time. Step 2 moves `Request.php` to `Request/BaseRequest.php` and `Response.php`/`ResponseCode.php` into `Response/`.
 
 | Structure | Observation | Decision | Reason |
 |-----------|-------------|----------|--------|
@@ -199,7 +215,7 @@ Class map (single source of truth):
 1. **Create the class map and the consumer Rector config (new).**
    - Add `tools/rector/connectors-v7.9-class-map.php`, returning the 11-entry legacy → new map from Approach §1 as `array<string,string>`, with a docblock naming the framework version.
    - Add `tools/rector/connectors-v7.9-rename.php`, a `RectorConfig::configure()` that applies `RenameClassRector` with that map. It takes paths from the command line, so it must not hardcode `withPaths()`. Its docblock carries the consumer invocation.
-   - Add `tools/rector/README.md` explaining the folder's purpose (one map plus one config per migration) and the invocation.
+   - Add `tools/rector/README.md` explaining the folder's purpose (one map plus one config per migration) and the invocation. It must state that the consuming project needs its own `rector/rector` install, because the framework lists Rector only under `require-dev` (`composer.json` L127) and so does not install it for consumers.
 
 2. **Rename the classes in the framework.**
    - Move the files to their new paths (table in Approach §1). Give each moved class its namespace and new name. Change the abstract method bases to `BaseGetMethod`/`BasePostMethod`/`BasePutMethod`/`BaseDeleteMethod`.
@@ -215,10 +231,11 @@ Class map (single source of truth):
    - every target `class_exists()`;
    - no source `class_exists()`;
    - the map has no duplicate targets;
-   - every `*.php` file under `src/classes/Connectors/` (recursive, `AppUtils\FileHelper`) declares a `namespace Connectors` or sub-namespace.
+   - every `*.php` file under `src/classes/Connectors/` (recursive, `AppUtils\FileHelper`) declares a `namespace Connectors` or sub-namespace;
+   - `tools/rector/connectors-v7.9-rename.php` exists, returns a `RectorConfigBuilder`, references the class map file by name, and applies to a fresh `RectorConfig` without error.
 
 4. **Make failure-path timing readable.**
-   - In `Connectors\Request\BaseRequest`, add `private bool $sendAttempted = false`, set in `handleRequestCompleted()`.
+   - In `Connectors\Request\BaseRequest`, add `private bool $sendAttempted = false`, set in `handleRequestCompleted()` next to `$timeTaken`. Leave `$timeTaken` as `protected float` (Approach §4).
    - Add `requireSendAttempted()`, which throws `339005` with the existing message when no attempt was made. Switch `getTimeTaken()` from `requireResponse()` to it.
    - Extend the `339009` developer info in `sendLive()` with the elapsed time (`Time taken: [%s] seconds.`).
 
@@ -235,7 +252,7 @@ Class map (single source of truth):
      - add the `ERROR_TLS_CA_FILE_NOT_FOUND = 339010` constant;
      - add a `TLSSettings` instance created in the constructor;
      - add the public methods `setTLSVerification()`, `resetTLSVerification()`, `setTLSCAFile()`, `resetTLSCAFile()` and `getTLSSettings()`;
-     - in `configureAdapter()`, replace the two hardcoded `ssl_verify_*` lines with `$this->tlsSettings->applyTo($req)` and policy logging;
+     - in `configureAdapter()`, replace the two hardcoded `ssl_verify_*` lines with `$this->tlsSettings->applyTo($req, $this->connector)` and policy logging;
      - append `$this->tlsSettings->getHashData()` to `getHashData()`, with a comment linking it to the cache-validity rule.
    - In `RequestSerializer`, add the keys `KEY_TLS_VERIFY = 'tlsVerify'` and `KEY_TLS_CA_FILE = 'tlsCAFile'`. Serialize the overrides, and restore them when present (absent means `null`).
    - Run `composer dump-autoload`.
@@ -329,7 +346,7 @@ Class map (single source of truth):
   - `src/classes/Connectors/Connectors.php`
   - `src/classes/Connectors/Connector/ConnectorException.php`
   - `src/classes/Connectors/Request/RequestSerializer.php`
-  - every reference site listed in the research brief (Area: Connectors legacy classes)
+  - every file Rector rewrites in step 2 (run over `src/classes`, `src/themes` and `tests`), plus the string and prose leftovers that step's grep pass finds
   - `src/classes/Application/ConfigSettings/BaseConfigRegistry.php`
   - `src/classes/Application/ConfigSettings/SetAppConfigSettingTrait.php`
   - `src/classes/Application/ConfigSettings/AppConfig.php`
@@ -345,6 +362,7 @@ Class map (single source of truth):
 
 - v7.9.0 stays unreleased until this rework lands. The rework extends that entry and does not open v7.10.0.
 - The local live-HTTP target (`TESTS_BASE_URL`, `http://127.0.0.1/...`) remains plain HTTP. TLS behaviour is asserted on the configured `HTTP_Request2` instance, not over the wire.
+- A local web server already serves `tests/application` at the `TESTS_BASE_URL` configured in `tests/application/config/test-ui-config.php` (`docs/agents/project-manifest/testing.md`, "Live-HTTP Tests"), as it did for the parent plan's green live-HTTP gate. Steps 10 and 15 and AC-17/AC-19 rely on it. If it is unreachable during the run, the exit gate reports the `live-http` group as failed; it is never skipped or marked passed.
 - Rector's `RenameClassRector` rewrites class references in code and PHPDoc. Plain string literals and prose are fixed by hand in step 2.
 
 ## Constraints
@@ -400,7 +418,7 @@ Class map (single source of truth):
 
 - **Unit level.** `TLSSettings`, `ProblemDetail` and the namespace guard are pure and tested directly. Request behaviour (TLS application, timing, problem access through `getData()`) is tested through the `RecordingRequest` seam, which records the configured `HTTP_Request2` and returns canned responses or throws transport exceptions.
 - **Live level.** The existing `live-http` group gains the binary-body matrix against the echo endpoint. TLS is not tested live because the local target is plain HTTP.
-- **Static level.** `composer analyze` against the empty baseline catches broken references left by the rename. The step-14 grep catches prose and string leftovers.
+- **Static level.** `composer analyze` against the empty baseline catches broken references left by the rename. The step-15 grep gate catches prose and string leftovers.
 - **Regression.** The existing Connectors, API, Ajax and Media API tests that use the Connectors classes run unchanged except for the Rector-rewritten names.
 
 ## Test Plan
@@ -410,7 +428,7 @@ Class map (single source of truth):
 - `NamespaceMigrationTest::test_mapHasNoDuplicateTargets` — the map is one-to-one — AC-02
 - `NamespaceMigrationTest::test_allModuleFilesAreNamespaced` — every PHP file under `src/classes/Connectors/` declares a `Connectors` namespace — AC-01
 - Step 15 grep gate (exit-gate command recorded in the WP) — no stray legacy names — AC-03
-- `NamespaceMigrationTest::test_rectorConfigLoadsMap` — the Rector config file returns a `RectorConfig` callable and references the map file — AC-02
+- `NamespaceMigrationTest::test_rectorConfigLoadsMap` — the Rector config file returns a `RectorConfigBuilder`, references the map file, and applies to a `RectorConfig` without error (step 3) — AC-02
 - `tests/AppFrameworkTests/Connectors/TLSSettingsTest.php::test_defaults_verifyEnabledNoCAFile` — effective verify `true`, CA file `null`, source "app" — AC-04
 - `TLSSettingsTest::test_requestOverride_disablesAndReenables` — the override wins in both directions, and reset returns to the app value — AC-05
 - `TLSSettingsTest::test_caFile_missing_throws339010` — a non-existent path throws on `applyTo()` — AC-06
@@ -457,16 +475,16 @@ Class map (single source of truth):
   - "HTTP Adapters" gains a "Keeping the curl workaround effective" paragraph. It explains how the override behaves if upstream fixes the defects (harmless if PEAR sets the same options; a conflict if PEAR moves to `CURLOPT_POSTFIELDS`), points to the guard test, states the rule to run the `live-http` group after every `pear/http_request2` update, and says when `CurlAdapter` can be retired.
   - A short "Migrating from legacy class names" pointer to `tools/rector/`.
 - `src/classes/Connectors/module-context.yaml` — check the "Core Architecture" and "Request & Response Architecture" source lists against the new file locations so every class appears in exactly one document. Update the module description keywords to mention TLS and problem details.
-- `tools/rector/README.md` (new) — purpose and invocation of the migration sets.
+- `tools/rector/README.md` (new) — purpose and invocation of the migration sets, and the prerequisite that consumers install `rector/rector` themselves (it is only a framework `require-dev`).
 - `docs/agents/project-manifest/constraints.md`:
   - The Connectors section names `Connectors\Request\BaseRequest`/`MethodRequest`/`URLRequest`, and adds rules: "never set `ssl_verify_*` directly — use `TLSSettings` via the request or app settings" and "parse RFC 9457 errors with `ProblemDetail`, never a per-connector copy".
-  - Update the Namespace Migration counts.
+  - Refresh the two "Namespace Migration (Ongoing)" → "Migration Status" bullets: the namespaced file count and percentage (`~N files use namespaces (P%)`) and the legacy file count and percentage (`~N files still use the legacy convention (P%)`). Recount after step 2: the rename moves 11 files from legacy to namespaced. Use the same figures for the `AGENTS.md` §5 Codebase Size row below.
 - `docs/agents/project-manifest/testing.md`:
   - The live-HTTP table adds `test_binaryBodyIsDeliveredIntact` and the echo endpoint's `bodyBase64` field.
   - The overridable-seam paragraph names `Connectors\Request\BaseRequest::executeHTTPRequest()`.
   - The live-HTTP section gains the rule: run `composer test-group -- live-http` after every `pear/http_request2` update. It also lists `CurlAdapterUpstreamContractTest` as the default-suite guard (step 11).
 - `src/classes/Connectors/Request/Adapter/CurlAdapter.php` (class docblock) — names the upstream hooks it depends on, the guard test, the post-update live-HTTP rule, and the retirement criterion (the live matrix passes with the stock adapter) (step 11).
-- `AGENTS.md` — §5 Codebase Size namespaced percentage, refreshed. §2 maintenance rules gain the row "Legacy class renamed to a namespace → add the mapping to a `tools/rector/` set".
+- `AGENTS.md` — §5 Codebase Size row (`1,645+ class files, ~N% namespaced, ~N% legacy naming`): both percentages refreshed to match `constraints.md`. §2 maintenance rules gain the row "Legacy class renamed to a namespace → add the mapping to a `tools/rector/` set".
 
 ## Deferred Items
 
@@ -480,6 +498,9 @@ Class map (single source of truth):
 | 6 | Repo-wide PHPUnit docblock annotation migration | Synthesis, Next Steps | Verified unnecessary: no `@dataProvider` remains, and the 8 `@covers` are labels | Close. |
 | 7 | `HEAD`/`OPTIONS` support | Parent plan, Out of Scope | No consumer | One-row addition to `HTTPMethod` when needed. |
 | 8 | Client-certificate (mTLS) support | Emerges from this plan's TLS design | No consumer | Extend `TLSSettings` with `ssl_local_cert`/`ssl_passphrase`. |
+| 9 | Connector-level TLS default (an overridable hook through which a connector pre-configures the `TLSSettings` of the requests it creates) | Design review, Decision 1 | No consumer: the Editor's overrides switch verification off wholesale rather than per host (Approach §2) | Reconsider if the Editor's 7.9.0 migration finds hosts that need different policies. The TLS defaults seam planned in `2026-11-25-connectors-write-requests-rework-2` (`TLSDefaultsInterface`) is the extension point. Additive, no break. |
+| 10 | `ConnectorException::getProblemDetail()` should reuse a cached result instead of re-parsing on each call | Design review, Decision 10 (implementation caution) | Raised after this plan shipped. Step 8 implemented a re-parse | Carried by `2026-11-25-connectors-write-requests-rework-2`, Approach §5, which caches with a resolved flag and clears the cache in the setters. |
+| 11 | State and pin the cache-hit timing behaviour: the `getTimeTaken()` docblock names the cache-hit case, and a `RequestSendingTest` case asserts `339005` after a `getData()` answered from the cache | Design review, Decision 2 ("say what a cache hit leaves in the state") | Raised after this plan shipped. The behaviour is settled (Approach §4) but neither documented nor tested | Small addition. Candidate for `2026-11-25-connectors-write-requests-rework-2`, which already edits `BaseRequest` and `RequestSendingTest`. |
 
 ## Risks & Mitigations
 

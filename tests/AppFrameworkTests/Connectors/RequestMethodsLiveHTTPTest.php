@@ -169,6 +169,11 @@ class RequestMethodsLiveHTTPTest extends ApplicationTestCase
         );
         $this->assertSame((string)strlen($body), $echoed['contentLength']);
         $this->assertNotSame('chunked', $echoed['transferEncoding']);
+        $this->assertSame(
+            '',
+            $echoed['body'],
+            'The echo endpoint (request-tests/endpoint-echo.php) blanks the body field for non-UTF-8 payloads.'
+        );
     }
 
     public function test_patchWithNoContentSucceeds(): void

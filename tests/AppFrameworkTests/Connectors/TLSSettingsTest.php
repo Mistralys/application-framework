@@ -12,7 +12,9 @@ use AppFrameworkTestClasses\ApplicationTestCase;
 use Connectors\Connector\ConnectorException;
 use Connectors\Connector\StubConnector;
 use Connectors\Request\BaseRequest;
+use Connectors\Request\AppConfigTLSDefaults;
 use Connectors\Request\TLSSettings;
+use TestDriver\Connectors\StaticTLSDefaults;
 use HTTP_Request2;
 
 /**
@@ -29,7 +31,7 @@ class TLSSettingsTest extends ApplicationTestCase
 
         $this->assertTrue($settings->isVerificationEnabled());
         $this->assertNull($settings->getCAFile());
-        $this->assertSame(TLSSettings::SOURCE_APP, $settings->getSource());
+        $this->assertSame(TLSSettings::SOURCE_APP, $settings->getVerifySource());
         $this->assertTrue($request->getConfig('ssl_verify_peer'));
         $this->assertTrue($request->getConfig('ssl_verify_host'));
         $this->assertEmpty($request->getConfig('ssl_cafile'));
@@ -41,7 +43,7 @@ class TLSSettingsTest extends ApplicationTestCase
 
         $settings->setVerify(false);
         $this->assertFalse($settings->isVerificationEnabled());
-        $this->assertSame(TLSSettings::SOURCE_REQUEST, $settings->getSource());
+        $this->assertSame(TLSSettings::SOURCE_REQUEST, $settings->getVerifySource());
 
         $request = $this->createHTTPRequest();
         $settings->applyTo($request, new StubConnector());
@@ -53,7 +55,7 @@ class TLSSettingsTest extends ApplicationTestCase
 
         $settings->setVerify(null);
         $this->assertTrue($settings->isVerificationEnabled());
-        $this->assertSame(TLSSettings::SOURCE_APP, $settings->getSource());
+        $this->assertSame(TLSSettings::SOURCE_APP, $settings->getVerifySource());
     }
 
     public function test_caFile_missing_throws339010() : void
@@ -88,6 +90,73 @@ class TLSSettingsTest extends ApplicationTestCase
         $this->assertNotSame($on, $off);
         $this->assertNotSame($on, $withFile);
         $this->assertSame($on, (new TLSSettings(true))->getHashData());
+    }
+
+    public function test_defaults_appSettingDisabled() : void
+    {
+        $settings = new TLSSettings(null, null, new StaticTLSDefaults(false));
+        $request = $this->createHTTPRequest();
+
+        $settings->applyTo($request, new StubConnector());
+
+        $this->assertFalse($settings->isVerificationEnabled());
+        $this->assertSame(TLSSettings::SOURCE_APP, $settings->getVerifySource());
+        $this->assertFalse($request->getConfig('ssl_verify_peer'));
+        $this->assertFalse($request->getConfig('ssl_verify_host'));
+    }
+
+    public function test_defaults_appCAFile() : void
+    {
+        $settings = new TLSSettings(null, null, new StaticTLSDefaults(true, __FILE__));
+        $request = $this->createHTTPRequest();
+
+        $settings->applyTo($request, new StubConnector());
+
+        $this->assertSame(__FILE__, $settings->getCAFile());
+        $this->assertSame(TLSSettings::SOURCE_APP, $settings->getCAFileSource());
+        $this->assertSame(__FILE__, $request->getConfig('ssl_cafile'));
+    }
+
+    public function test_caFileSource_requestOverride() : void
+    {
+        $settings = new TLSSettings(null, '/some/ca.pem', new StaticTLSDefaults(true, '/other.pem'));
+
+        $this->assertSame(TLSSettings::SOURCE_REQUEST, $settings->getCAFileSource());
+        $this->assertSame(TLSSettings::SOURCE_APP, $settings->getVerifySource());
+        $this->assertSame('/some/ca.pem', $settings->getCAFile());
+    }
+
+    public function test_sources_delegateToDefaults() : void
+    {
+        $defaults = new class extends StaticTLSDefaults {
+            public function getVerifySource() : string { return 'custom verify'; }
+            public function getCAFileSource() : string { return 'custom ca'; }
+        };
+
+        $settings = new TLSSettings(null, null, $defaults);
+
+        $this->assertSame('custom verify', $settings->getVerifySource());
+        $this->assertSame('custom ca', $settings->getCAFileSource());
+
+        $settings->setVerify(true)->setCAFile('/x.pem');
+
+        $this->assertSame(TLSSettings::SOURCE_REQUEST, $settings->getVerifySource());
+        $this->assertSame(TLSSettings::SOURCE_REQUEST, $settings->getCAFileSource());
+    }
+
+    public function test_defaultsImplementationIsAppConfig() : void
+    {
+        $this->assertInstanceOf(AppConfigTLSDefaults::class, (new TLSSettings())->getDefaults());
+    }
+
+    public function test_hashData_followsDefaults() : void
+    {
+        $a = (new TLSSettings(null, null, new StaticTLSDefaults(true)))->getHashData();
+        $b = (new TLSSettings(null, null, new StaticTLSDefaults(false)))->getHashData();
+        $c = (new TLSSettings(null, null, new StaticTLSDefaults(true, '/ca.pem')))->getHashData();
+
+        $this->assertNotSame($a, $b);
+        $this->assertNotSame($a, $c);
     }
 
     public function test_toArrayFromArray_roundTrip() : void

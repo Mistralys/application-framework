@@ -4,7 +4,7 @@
 
 ## 1. Project Manifest — Start Here!
 
-> **This is a sizable codebase (1,645+ class files).** A single monolithic manifest cannot cover it.
+> **This is a sizable codebase (well over a thousand class files; see [Migration Status](/docs/agents/project-manifest/constraints.md#migration-status)).** A single monolithic manifest cannot cover it.
 > Cross-cutting concerns live in the Project Manifest; module-specific architecture is maintained
 > separately in the `/.context/` folder via the CTX Generator tool.
 
@@ -76,7 +76,7 @@ Each module folder typically contains `overview.md`, `architecture-core.md`, `fi
 
 ## 3. Efficiency Rules — Search Smart
 
-This codebase has **1,645+ class files**. Wasteful scanning is expensive. Follow this lookup order:
+This codebase has **well over a thousand class files** (see [Migration Status](/docs/agents/project-manifest/constraints.md#migration-status)). Wasteful scanning is expensive. Follow this lookup order:
 
 1. **Finding files?** Check `.context/framework-file-structure.md` or the module's `file-structure.md` FIRST.
 2. **Understanding a module?** Read the module's `.context/` `overview.md` and `architecture-core.md` FIRST.
@@ -117,7 +117,7 @@ This codebase has **1,645+ class files**. Wasteful scanning is expensive. Follow
 | **Build** | Composer scripts (`composer build`) |
 | **Context Docs** | CTX Generator (included in `composer build`) |
 | **Frontend** | CKEditor 5, Redactor (for rich-text editing) |
-| **Codebase Size** | 1,645+ class files, ~69% namespaced, ~31% legacy naming |
+| **Codebase Size** | Well over a thousand class files, mostly namespaced (see [Migration Status](/docs/agents/project-manifest/constraints.md#migration-status)) |
 | **Version** | 7.7.0 |
 
 ---

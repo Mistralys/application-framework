@@ -8,7 +8,6 @@ declare(strict_types=1);
 
 namespace Connectors\Request;
 
-use Application\ConfigSettings\AppConfig;
 use Connectors\Connector\ConnectorException;
 use Connectors\Connector\ConnectorInterface;
 use HTTP_Request2;
@@ -17,11 +16,11 @@ use HTTP_Request2;
  * Holds the TLS verification policy of a single connector request.
  *
  * Both values are nullable per-request overrides: `null` means
- * "fall back to the application setting"
- * ({@see AppConfig::isConnectorsTLSVerifyEnabled()} and
- * {@see AppConfig::getConnectorsTLSCAFile()}). One flag controls
- * both peer and host verification, since verifying only one of
- * them is an insecure half-measure.
+ * "fall back to the defaults", supplied by a {@see TLSDefaultsInterface}
+ * (by default {@see AppConfigTLSDefaults}, which reads the application
+ * configuration). This class has no driver or database dependency.
+ * One flag controls both peer and host verification, since verifying
+ * only one of them is an insecure half-measure.
  *
  * @package Connectors
  * @subpackage Request
@@ -30,17 +29,25 @@ class TLSSettings
 {
     public const string SOURCE_REQUEST = 'request override';
     public const string SOURCE_APP = 'app setting';
+    public const string SOURCE_KILL_SWITCH = 'runtime kill switch';
 
     public const string KEY_VERIFY = 'verify';
     public const string KEY_CA_FILE = 'caFile';
 
     private ?bool $verify;
     private ?string $caFile;
+    private TLSDefaultsInterface $defaults;
 
-    public function __construct(?bool $verify = null, ?string $caFile = null)
+    public function __construct(?bool $verify = null, ?string $caFile = null, ?TLSDefaultsInterface $defaults = null)
     {
         $this->verify = $verify;
         $this->caFile = $caFile;
+        $this->defaults = $defaults ?? new AppConfigTLSDefaults();
+    }
+
+    public function getDefaults() : TLSDefaultsInterface
+    {
+        return $this->defaults;
     }
 
     public function setVerify(?bool $verify) : self
@@ -75,7 +82,7 @@ class TLSSettings
 
     public function isVerificationEnabled() : bool
     {
-        return $this->verify ?? AppConfig::isConnectorsTLSVerifyEnabled();
+        return $this->verify ?? $this->defaults->isVerifyEnabled();
     }
 
     /**
@@ -84,7 +91,7 @@ class TLSSettings
      */
     public function getCAFile() : ?string
     {
-        $file = $this->caFile ?? AppConfig::getConnectorsTLSCAFile();
+        $file = $this->caFile ?? $this->defaults->getCAFile();
 
         if($file === '') {
             return null;
@@ -94,16 +101,29 @@ class TLSSettings
     }
 
     /**
-     * Human-readable origin of the effective verification policy.
+     * Human-readable origin of the effective verification flag.
      * @return string
      */
-    public function getSource() : string
+    public function getVerifySource() : string
     {
         if($this->verify !== null) {
             return self::SOURCE_REQUEST;
         }
 
-        return self::SOURCE_APP;
+        return $this->defaults->getVerifySource();
+    }
+
+    /**
+     * Human-readable origin of the effective CA file.
+     * @return string
+     */
+    public function getCAFileSource() : string
+    {
+        if($this->caFile !== null) {
+            return self::SOURCE_REQUEST;
+        }
+
+        return $this->defaults->getCAFileSource();
     }
 
     /**

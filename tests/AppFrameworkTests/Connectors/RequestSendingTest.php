@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 namespace AppFrameworkTests\Connectors;
 
+use Application\AppFactory;
 use Application\ConfigSettings\BaseConfigRegistry;
 use AppFrameworkTestClasses\ApplicationTestCase;
 use ArgumentCountError;
@@ -15,7 +16,7 @@ use Connectors\Connector\ConnectorException;
 use Connectors\Connector\StubConnector;
 use Connectors\Request\BaseRequest;
 use Connectors\Request\HTTPMethod;
-use Connectors\Request\TLSSettings;
+use Connectors\Request\TLSDefaultsInterface;
 use Connectors\Request\URLRequest;
 use Connectors\Response\ConnectorResponse;
 use HTTP_Request2;
@@ -26,6 +27,7 @@ use HTTP_Request2_Response;
 use PHPUnit\Framework\Attributes\DataProvider;
 use ReflectionProperty;
 use TestDriver\Connectors\RecordingRequest;
+use TestDriver\Connectors\StaticTLSDefaults;
 use function boot_define;
 
 /**
@@ -344,22 +346,13 @@ class RequestSendingTest extends ApplicationTestCase
     /**
      * The app setting is resolved to a real constant during boot and
      * cannot be changed afterwards, so the disabled app setting is
-     * emulated by injecting a settings object whose app fallback
-     * reports verification as disabled. This exercises the
-     * `configureAdapter()` path with a non-overridden request.
+     * emulated by injecting defaults that report verification as
+     * disabled. This exercises the `configureAdapter()` path with a
+     * non-overridden request.
      */
     public function test_tls_appSettingDisabled() : void
     {
-        $appDisabled = new class extends TLSSettings {
-            public function isVerificationEnabled() : bool
-            {
-                return $this->getVerifyOverride() ?? false;
-            }
-        };
-
-        $request = $this->createRecordingRequest(new StubConnector());
-        $property = new ReflectionProperty(BaseRequest::class, 'tlsSettings');
-        $property->setValue($request, $appDisabled);
+        $request = $this->createRecordingRequest(new StubConnector(), new StaticTLSDefaults(false, ''));
         $request->getData();
 
         $config = $request->getRecordedRequest()?->getConfig();
@@ -377,13 +370,45 @@ class RequestSendingTest extends ApplicationTestCase
         $this->assertTrue($config['ssl_verify_host']);
     }
 
+    /**
+     * The TLS log line names the origin of each value separately:
+     * a CA file override reports the request, while the untouched
+     * verification flag reports the app setting.
+     */
+    public function test_tls_logReportsBothSources() : void
+    {
+        $logger = AppFactory::createLogger();
+        $wasEnabled = $logger->isLoggingEnabled();
+        $logger->setLoggingEnabled(true);
+
+        try {
+            $logger->clearLog();
+
+            // Created after enabling logging: the request caches the logging state.
+            $request = $this->createRecordingRequest(new StubConnector(), new StaticTLSDefaults(true, ''));
+            $request->getTLSSettings()->setCAFile(__FILE__);
+            $request->getData();
+
+            $log = implode("\n", $logger->getLog());
+        } finally {
+            $logger->setLoggingEnabled($wasEnabled);
+        }
+
+        $this->assertStringContainsString('CA file: [' . __FILE__ . '] (source: request override)', $log);
+        $this->assertStringContainsString('(source: app setting), CA file:', $log);
+    }
+
     // endregion
 
-    private function createRecordingRequest(StubConnector $connector) : RecordingRequest
+    private function createRecordingRequest(StubConnector $connector, ?TLSDefaultsInterface $tlsDefaults = null) : RecordingRequest
     {
         $request = new RecordingRequest(
             $connector,
-            self::BASE_ENDPOINT_URL
+            self::BASE_ENDPOINT_URL,
+            array(),
+            array(),
+            null,
+            $tlsDefaults
         );
 
         $request->setHTTPMethod(HTTPMethod::POST);
