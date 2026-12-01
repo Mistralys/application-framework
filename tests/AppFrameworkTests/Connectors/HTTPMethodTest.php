@@ -24,6 +24,7 @@ final class HTTPMethodTest extends ApplicationTestCase
         $this->assertSame(
             array(
                 HTTPMethod::GET,
+                HTTPMethod::HEAD,
                 HTTPMethod::POST,
                 HTTPMethod::PUT,
                 HTTPMethod::PATCH,
@@ -50,6 +51,7 @@ final class HTTPMethodTest extends ApplicationTestCase
     {
         return array(
             array(HTTPMethod::GET, false),
+            array(HTTPMethod::HEAD, false),
             array(HTTPMethod::POST, true),
             array(HTTPMethod::PUT, true),
             array(HTTPMethod::PATCH, true),
@@ -94,6 +96,12 @@ final class HTTPMethodTest extends ApplicationTestCase
         return array(
             array(
                 HTTPMethod::GET,
+                array(
+                    ResponseCode::HTTP_OK
+                )
+            ),
+            array(
+                HTTPMethod::HEAD,
                 array(
                     ResponseCode::HTTP_OK
                 )

@@ -37,7 +37,9 @@ class Connectors
      * an exception if the type does not exist.
      *
      * Connector instances are cached, so multiple calls with the same
-     * arguments will return the same instance.
+     * arguments will return the same instance. The cache is keyed on the
+     * resolved class, so a short ID and the full class name share one
+     * instance.
      *
      * @param string|class-string<ConnectorInterface> $typeOrClass Connector type ID or class name.
      * @param mixed ...$constructorArguments Optional arguments to pass to the connector's constructor.
@@ -49,17 +51,20 @@ class Connectors
      */
     public static function createConnector(string $typeOrClass, ...$constructorArguments) : ConnectorInterface
     {
-        $cacheKey = VariableHasher::create($typeOrClass, $constructorArguments)->getHash();
-
-        if(isset(self::$connectors[$cacheKey]))
-        {
-            return self::$connectors[$cacheKey];
-        }
-
+        // Resolve the class first, so that a short ID and the full class
+        // name share one cache entry. An unknown ID throws here, before
+        // anything is stored.
         if(class_exists($typeOrClass)) {
             $class = $typeOrClass;
         } else {
             $class = ClassHelper::requireResolvedClass('Connectors_Connector_' . $typeOrClass);
+        }
+
+        $cacheKey = VariableHasher::create($class, $constructorArguments)->getHash();
+
+        if(isset(self::$connectors[$cacheKey]))
+        {
+            return self::$connectors[$cacheKey];
         }
 
         $instance = ClassHelper::requireObjectInstanceOf(

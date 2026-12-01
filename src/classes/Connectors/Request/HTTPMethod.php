@@ -23,8 +23,8 @@ use Connectors\Response\ResponseCode;
  * change here, instead of three separate, easy-to-desynchronize
  * lists spread across {@see BaseRequest}.
  *
- * `HEAD` and `OPTIONS` are not supported yet, but are anticipated
- * future additions to this registry.
+ * `OPTIONS` is not supported yet, but is an anticipated future
+ * addition to this registry.
  *
  * @package Connectors
  * @subpackage Request
@@ -33,6 +33,7 @@ use Connectors\Response\ResponseCode;
 class HTTPMethod
 {
     public const string GET = 'GET';
+    public const string HEAD = 'HEAD';
     public const string POST = 'POST';
     public const string PUT = 'PUT';
 
@@ -49,6 +50,7 @@ class HTTPMethod
      */
     private const ALL = array(
         self::GET,
+        self::HEAD,
         self::POST,
         self::PUT,
         self::PATCH,
@@ -60,6 +62,7 @@ class HTTPMethod
      */
     private const ALLOWS_BODY = array(
         self::GET => false,
+        self::HEAD => false,
         self::POST => true,
         self::PUT => true,
         self::PATCH => true,
@@ -112,6 +115,7 @@ class HTTPMethod
     {
         switch ($method) {
             case self::GET:
+            case self::HEAD:
                 return array(
                     ResponseCode::HTTP_OK
                 );

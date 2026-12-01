@@ -4,7 +4,7 @@
 
 The Connectors module contains classes that can be used to access
 external systems over HTTP. They support the typical HTTP methods
-GET, POST, PUT, PATCH and DELETE.
+GET, HEAD, POST, PUT, PATCH and DELETE.
 
 ## Working Principle
 
@@ -100,6 +100,7 @@ There are abstract base classes or each HTTP method:
 
 - [DELETE](/src/classes/Connectors/Connector/Method/BaseDeleteMethod.php) (`Connectors\Connector\Method\BaseDeleteMethod`)
 - [GET](/src/classes/Connectors/Connector/Method/BaseGetMethod.php) (`Connectors\Connector\Method\BaseGetMethod`)
+- [HEAD](/src/classes/Connectors/Connector/Method/BaseHeadMethod.php) (`Connectors\Connector\Method\BaseHeadMethod`)
 - [POST](/src/classes/Connectors/Connector/Method/BasePostMethod.php) (`Connectors\Connector\Method\BasePostMethod`)
 - [PUT](/src/classes/Connectors/Connector/Method/BasePutMethod.php) (`Connectors\Connector\Method\BasePutMethod`)
 - [PATCH](/src/classes/Connectors/Connector/Method/BasePatchMethod.php) (`Connectors\Connector\Method\BasePatchMethod`)
@@ -363,7 +364,9 @@ $connectorWithArgs = Connectors::createConnector(MyConnector::class, array('argu
 
 Short connector IDs (e.g. `Connectors::createConnector('Foo')`) resolve through
 the `Connectors_Connector_` class name prefix, for both `createConnector()` and
-`connectorExists()`.
+`connectorExists()`. The instance cache is keyed on the resolved class, so a short
+ID and the full class name (with the same constructor arguments) share one cached
+instance.
 
 ### Checking if a connector exists
 
@@ -456,6 +459,19 @@ defaults; both appear in the request log line ("TLS verification: ...").
 (`verify`, `caFile`). Only restore serialized requests from a trusted store,
 since a tampered payload could disable verification or point to another CA file.
 
+`TLSSettings::fromArray()` deliberately does not validate or sign these values on
+restore. The premise is that **restored requests are never re-sent**: the only
+unserialize path is `RequestCache::fetchResponse()`, which reads the cached response
+and never executes the restored request. The supporting facts:
+
+- Serialized requests exist as cache files only, written by the application into
+  its own storage.
+- Tampering requires write access to that storage, a far worse compromise than
+  a TLS downgrade.
+- A missing CA file still fails with error code `339010`.
+
+Any change that re-sends a restored request must revisit this decision first.
+
 Preferred fix for servers with a private CA: configure the CA file rather than
 disabling verification.
 
@@ -473,6 +489,12 @@ setting cannot be changed without a redeploy.
 - **One-way:** it can only disable verification. Off, unset or deleted, the
   boot setting (`APP_CONNECTORS_TLS_VERIFY`) decides; it never enables
   verification where the boot setting disables it.
+- **Audit trail:** every change made through `AppSettingsDevelMode` is recorded
+  in the message log (category "Application settings") with the user and, for
+  boolean, integer and float settings, the old and new value. Enabling the
+  switch is logged as a warning, because its definition is registered with
+  `warnWhenEnabled`. Non-boolean values are rejected: only `true` or `false`
+  is accepted.
 - **Precedence:** request override > kill switch > boot setting.
 - **Visibility:** the request log names `runtime kill switch` as the source of
   the verification flag, and the usual per-request "verification is DISABLED"

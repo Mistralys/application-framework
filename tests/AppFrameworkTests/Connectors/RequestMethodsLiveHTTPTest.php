@@ -189,6 +189,32 @@ class RequestMethodsLiveHTTPTest extends ApplicationTestCase
         $this->assertSame(204, $response->getStatusCode());
     }
 
+    /**
+     * @return array<string,array{0:string}>
+     */
+    public static function provideAdapters(): array
+    {
+        return array(
+            BaseRequest::ADAPTER_CURL => array(BaseRequest::ADAPTER_CURL),
+            BaseRequest::ADAPTER_SOCKETS => array(BaseRequest::ADAPTER_SOCKETS)
+        );
+    }
+
+    #[DataProvider('provideAdapters')]
+    public function test_headRequestSucceeds(string $adapter): void
+    {
+        $request = $this->createEchoRequest($adapter)
+            ->setHTTPMethod(HTTPMethod::HEAD)
+            ->setTimeout(10);
+
+        $response = $request->getData();
+
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame('', $response->getBody());
+        $this->assertSame(HTTPMethod::HEAD, $response->getHeader('X-Echo-Method'));
+        $this->assertSame('0', $response->getHeader('X-Echo-Content-Length'));
+    }
+
     public function test_unexpectedResponseCodeFails(): void
     {
         $request = $this->createEchoRequest(BaseRequest::ADAPTER_CURL)

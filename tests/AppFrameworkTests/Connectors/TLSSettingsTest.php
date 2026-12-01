@@ -126,6 +126,23 @@ class TLSSettingsTest extends ApplicationTestCase
         $this->assertSame('/some/ca.pem', $settings->getCAFile());
     }
 
+    public function test_describe_reportsValuesAndSources() : void
+    {
+        $settings = new TLSSettings(null, '/some/ca.pem', new StaticTLSDefaults(true, ''));
+
+        $this->assertSame(
+            'TLS verification: [true] (source: app setting), CA file: [/some/ca.pem] (source: request override).',
+            $settings->describe()
+        );
+
+        $settings = new TLSSettings(false, null, new StaticTLSDefaults(true, ''));
+
+        $this->assertSame(
+            'TLS verification: [false] (source: request override), CA file: [none] (source: app setting).',
+            $settings->describe()
+        );
+    }
+
     public function test_sources_delegateToDefaults() : void
     {
         $defaults = new class extends StaticTLSDefaults {

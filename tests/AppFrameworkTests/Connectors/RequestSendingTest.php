@@ -17,6 +17,7 @@ use Connectors\Connector\StubConnector;
 use Connectors\Request\BaseRequest;
 use Connectors\Request\HTTPMethod;
 use Connectors\Request\TLSDefaultsInterface;
+use Connectors\Request\TLSSettings;
 use Connectors\Request\URLRequest;
 use Connectors\Response\ConnectorResponse;
 use HTTP_Request2;
@@ -394,8 +395,9 @@ class RequestSendingTest extends ApplicationTestCase
             $logger->setLoggingEnabled($wasEnabled);
         }
 
-        $this->assertStringContainsString('CA file: [' . __FILE__ . '] (source: request override)', $log);
-        $this->assertStringContainsString('(source: app setting), CA file:', $log);
+        $this->assertStringContainsString($request->getTLSSettings()->describe(), $log);
+        $this->assertSame(TLSSettings::SOURCE_REQUEST, $request->getTLSSettings()->getCAFileSource());
+        $this->assertSame(TLSSettings::SOURCE_APP, $request->getTLSSettings()->getVerifySource());
     }
 
     // endregion

@@ -31,6 +31,11 @@ class TLSSettings
     public const string SOURCE_APP = 'app setting';
     public const string SOURCE_KILL_SWITCH = 'runtime kill switch';
 
+    /**
+     * Log warning written when verification is turned off for a request.
+     */
+    public const string WARNING_VERIFICATION_DISABLED = 'WARNING: TLS verification is DISABLED for this request. The server certificate is not validated.';
+
     public const string KEY_VERIFY = 'verify';
     public const string KEY_CA_FILE = 'caFile';
 
@@ -124,6 +129,23 @@ class TLSSettings
         }
 
         return $this->defaults->getCAFileSource();
+    }
+
+    /**
+     * Human-readable description of the effective policy, including
+     * the origin of each value. Used for the request log.
+     *
+     * @return string
+     */
+    public function describe() : string
+    {
+        return sprintf(
+            'TLS verification: [%s] (source: %s), CA file: [%s] (source: %s).',
+            bool2string($this->isVerificationEnabled()),
+            $this->getVerifySource(),
+            $this->getCAFile() ?? 'none',
+            $this->getCAFileSource()
+        );
     }
 
     /**

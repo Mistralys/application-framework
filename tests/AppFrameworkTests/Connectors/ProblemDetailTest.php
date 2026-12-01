@@ -106,6 +106,37 @@ final class ProblemDetailTest extends ApplicationTestCase
         $this->assertNull(ProblemDetail::fromJSON($bom . '"text"'));
     }
 
+    /**
+     * @return array<string,array{0:string,1:bool}>
+     */
+    public static function provideBomEdges() : array
+    {
+        $bom = "\xEF\xBB\xBF";
+        $object = '{"type": "urn:test:a", "title": "Title"}';
+
+        return array(
+            'BOM only' => array($bom, false),
+            'Double BOM plus object' => array($bom . $bom . $object, false),
+            'BOM, whitespace, object' => array($bom . " \n\t" . $object, true),
+            'Whitespace, BOM, object' => array(" \n\t" . $bom . $object, true)
+        );
+    }
+
+    #[DataProvider('provideBomEdges')]
+    public function test_fromJSON_bomEdges(string $body, bool $expectProblem) : void
+    {
+        $problem = ProblemDetail::fromJSON($body);
+
+        if(!$expectProblem) {
+            $this->assertNull($problem);
+            return;
+        }
+
+        $this->assertNotNull($problem);
+        $this->assertSame('urn:test:a', $problem->getType());
+        $this->assertSame('Title', $problem->getTitle());
+    }
+
     public function test_fromHTTPResponse_malformedProblemJson() : void
     {
         $response = $this->createResponse(500, ProblemDetail::MEDIA_TYPE, '{"title": "Broken');

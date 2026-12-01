@@ -383,6 +383,15 @@ abstract class BaseRequest implements Application_Interfaces_Loggable
      * @return $this
      * @throws ConnectorException
      */
+    public function makeHEAD(): self
+    {
+        return $this->setHTTPMethod(HTTPMethod::HEAD);
+    }
+
+    /**
+     * @return $this
+     * @throws ConnectorException
+     */
     public function makePOST(): self
     {
         return $this->setHTTPMethod(HTTPMethod::POST);
@@ -428,6 +437,11 @@ abstract class BaseRequest implements Application_Interfaces_Loggable
     public function isGET(): bool
     {
         return $this->isHTTPMethod(HTTPMethod::GET);
+    }
+
+    public function isHEAD(): bool
+    {
+        return $this->isHTTPMethod(HTTPMethod::HEAD);
     }
 
     public function isPATCH(): bool
@@ -1000,16 +1014,10 @@ abstract class BaseRequest implements Application_Interfaces_Loggable
 
         $this->tlsSettings->applyTo($req, $this->connector);
 
-        $this->log(sprintf(
-            'TLS verification: [%s] (source: %s), CA file: [%s] (source: %s).',
-            bool2string($this->tlsSettings->isVerificationEnabled()),
-            $this->tlsSettings->getVerifySource(),
-            $this->tlsSettings->getCAFile() ?? 'none',
-            $this->tlsSettings->getCAFileSource()
-        ));
+        $this->log($this->tlsSettings->describe());
 
         if(!$this->tlsSettings->isVerificationEnabled()) {
-            $this->log('WARNING: TLS verification is DISABLED for this request. The server certificate is not validated.');
+            $this->log(TLSSettings::WARNING_VERIFICATION_DISABLED);
         }
     }
 

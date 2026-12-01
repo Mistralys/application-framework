@@ -35,6 +35,14 @@ final class GeneralConnectorTest extends ApplicationTestCase
         $this->assertSame($connector, Connectors::createConnector('LegacyNamingConnector'));
     }
 
+    public function test_createConnectorShortIDAndClassNameShareInstance() : void
+    {
+        $this->assertSame(
+            Connectors::createConnector('LegacyNamingConnector'),
+            Connectors::createConnector(\Connectors_Connector_LegacyNamingConnector::class)
+        );
+    }
+
     public function test_createConnectorUnknownShortIDThrows() : void
     {
         $this->expectException(ClassNotExistsException::class);

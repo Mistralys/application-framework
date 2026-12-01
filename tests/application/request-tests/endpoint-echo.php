@@ -12,6 +12,12 @@
  * is lossless for binary content. The `body` field is only filled
  * for bodies that are valid UTF-8, since JSON cannot carry other bytes.
  *
+ * Two response headers carry what was received, so a `HEAD` request
+ * (which has no response body) can be verified as well:
+ * `X-Echo-Method` (the received request method) and `X-Echo-Content-Length`
+ * (the received `Content-Length`, or `0` when absent). They are sent for
+ * every status code, including `204`.
+ *
  * Optional `status` query parameter selects the HTTP status code
  * to answer with (default `200`). A `status=204` sends no body,
  * per HTTP semantics for that status code.
@@ -29,6 +35,9 @@ require_once __DIR__.'/../bootstrap.php';
 $status = (int)($_GET['status'] ?? 200);
 
 http_response_code($status);
+
+header('X-Echo-Method: ' . ($_SERVER['REQUEST_METHOD'] ?? ''));
+header('X-Echo-Content-Length: ' . ($_SERVER['CONTENT_LENGTH'] ?? '0'));
 
 if ($status === 204) {
     exit;

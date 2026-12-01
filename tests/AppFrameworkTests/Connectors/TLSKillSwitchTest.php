@@ -219,13 +219,13 @@ class TLSKillSwitchTest extends ApplicationTestCase
 
         $inner = new AppConfigTLSDefaults();
         if($inner->isVerifyEnabled()) {
-            $this->assertSame('runtime kill switch', $request->getTLSSettings()->getVerifySource());
-            $this->assertStringContainsString('(source: runtime kill switch)', $log);
+            $this->assertSame(TLSSettings::SOURCE_KILL_SWITCH, $request->getTLSSettings()->getVerifySource());
         }
 
         $this->assertFalse($config['ssl_verify_peer']);
         $this->assertFalse($config['ssl_verify_host']);
-        $this->assertStringContainsString('TLS verification is DISABLED', $log);
+        $this->assertStringContainsString($request->getTLSSettings()->describe(), $log);
+        $this->assertStringContainsString(TLSSettings::WARNING_VERIFICATION_DISABLED, $log);
     }
 
     private function setSwitch(bool $on) : void

@@ -88,7 +88,8 @@ class AppSettingsRegistry extends BaseStringPrimaryCollection
         $this->registerItem(new AppSettingDef(
             KillSwitchTLSDefaults::APP_SETTING_DISABLE_VERIFICATION,
             AppSettingDef::SETTING_TYPE_BOOLEAN,
-            t('Emergency override: disables TLS verification for all Connectors requests that have no per-request override. It cannot enable verification. Switch it off again once the cause is fixed.')
+            t('Emergency override: disables TLS verification for all Connectors requests that have no per-request override. It cannot enable verification. Switch it off again once the cause is fixed.'),
+            true
         ));
 
         // Allow the application to register any custom settings
@@ -98,18 +99,32 @@ class AppSettingsRegistry extends BaseStringPrimaryCollection
             );
     }
 
-    public function addSetting(string $name, string $type, string $description): void
+    /**
+     * @param string $name
+     * @param string $type
+     * @param string $description
+     * @param bool $warnWhenEnabled Log a change to `true` as a warning (boolean settings only), see {@see AppSettingDef::isWarnWhenEnabled()}.
+     * @return void
+     */
+    public function addSetting(string $name, string $type, string $description, bool $warnWhenEnabled = false): void
     {
         $this->registerItem(new AppSettingDef(
             $name,
             $type,
-            $description
+            $description,
+            $warnWhenEnabled
         ));
     }
 
-    public function addSettingBool(string $name, string $description): void
+    /**
+     * @param string $name
+     * @param string $description
+     * @param bool $warnWhenEnabled Log enabling the setting as a warning, see {@see AppSettingDef::isWarnWhenEnabled()}.
+     * @return void
+     */
+    public function addSettingBool(string $name, string $description, bool $warnWhenEnabled = false): void
     {
-        $this->addSetting($name, AppSettingDef::SETTING_TYPE_BOOLEAN, $description);
+        $this->addSetting($name, AppSettingDef::SETTING_TYPE_BOOLEAN, $description, $warnWhenEnabled);
     }
 
     public function addSettingString(string $name, string $description): void

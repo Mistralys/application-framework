@@ -12,7 +12,9 @@ use Application\Admin\Area\BaseMode;
 use Application\Admin\Traits\DevelModeInterface;
 use Application\Admin\Traits\DevelModeTrait;
 use Application\AppFactory;
+use Application\AppSettings\Admin\AppSettingValueRule;
 use Application\AppSettings\AppSettingDef;
+use Application\AppSettings\AppSettingWriter;
 use Application\AppSettings\AppSettingsFilterCriteria;
 use Application\AppSettings\AppSettingsFilterSettings;
 use Application\Development\Admin\DevScreenRights;
@@ -90,10 +92,8 @@ class AppSettingsDevelMode extends BaseMode implements DevelModeInterface
         if ($this->isFormValid()) {
             $values = $this->formableForm->getValues();
 
-            $exists = $this->filterCriteria->settingExists($values['key']);
-
             $this->startTransaction();
-            $this->filterCriteria->addSetting($values['key'], $values['value']);
+            $exists = (new AppSettingWriter())->write((string)$values['key'], (string)$values['value']);
             $this->endTransaction();
 
             if ($exists) {
@@ -241,6 +241,8 @@ class AppSettingsDevelMode extends BaseMode implements DevelModeInterface
 
         $this->elValueID = $value->getId();
 
+        (new AppSettingValueRule())->applyTo($this, $text, $value);
+
         $this->formableForm->addPrimarySubmit(UI::icon()->add() . ' ' . t('Add / overwrite setting'));
     }
 
@@ -276,8 +278,10 @@ class AppSettingsDevelMode extends BaseMode implements DevelModeInterface
 
         $this->startTransaction();
 
+        $writer = new AppSettingWriter();
+
         foreach ($ids as $id) {
-            $this->filterCriteria->deleteSetting($id);
+            $writer->delete((string)$id);
         }
 
         $this->endTransaction();

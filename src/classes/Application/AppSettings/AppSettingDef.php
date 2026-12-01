@@ -16,12 +16,14 @@ class AppSettingDef implements StringPrimaryRecordInterface
     public string $name;
     public string $type;
     public string $description;
+    public bool $warnWhenEnabled;
 
-    public function __construct(string $name, string $type, string $description = '')
+    public function __construct(string $name, string $type, string $description = '', bool $warnWhenEnabled = false)
     {
         $this->name = $name;
         $this->type = $type;
         $this->description = $description;
+        $this->warnWhenEnabled = $warnWhenEnabled;
     }
 
     public function getID(): string
@@ -37,6 +39,18 @@ class AppSettingDef implements StringPrimaryRecordInterface
     public function getType(): string
     {
         return $this->type;
+    }
+
+    /**
+     * Whether changing this setting to `true` through the
+     * {@see AppSettingWriter} is logged as a warning. Meaningful
+     * for boolean settings only.
+     *
+     * @return bool
+     */
+    public function isWarnWhenEnabled(): bool
+    {
+        return $this->warnWhenEnabled;
     }
 
     public function getDescription(): string

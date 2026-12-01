@@ -11,11 +11,13 @@ namespace AppFrameworkTests\Connectors;
 use AppFrameworkTestClasses\ApplicationTestCase;
 use Connectors\Connector\BaseConnectorMethod;
 use Connectors\Connector\Method\BaseGetMethod;
+use Connectors\Connector\Method\BaseHeadMethod;
 use Connectors\Connector\Method\BasePatchMethod;
 use Connectors\Connector\StubConnector;
 use Connectors\Request\HTTPMethod;
 use Connectors\Request\MethodRequest;
 use Connectors\Request\URLRequest;
+use HTTP_Request2;
 
 /**
  * Tests {@see BaseConnectorMethod}'s `getExpectedResponseCodes()`
@@ -85,6 +87,14 @@ class ConnectorMethodTest extends ApplicationTestCase
         $this->assertFalse(method_exists(BaseGetMethod::class, 'getValidResponseCodes'));
     }
 
+    public function test_headMethod_createsHeadRequest() : void
+    {
+        $method = new ConnectorMethodTestHeadMethod(new StubConnector());
+
+        $this->assertSame(HTTP_Request2::METHOD_HEAD, $method->getHTTPMethod());
+        $this->assertSame(HTTPMethod::HEAD, $method->exposeCreateRequest()->getHTTPMethod());
+    }
+
     // region: AC-14 — BasePatchMethod
 
     public function test_basePatchMethod_createsPATCHRequests() : void
@@ -138,6 +148,19 @@ final class ConnectorMethodTestMethod extends BaseConnectorMethod
  * sending an actual HTTP request.
  */
 final class ConnectorMethodTestPatchMethod extends BasePatchMethod
+{
+    public function exposeCreateRequest(string $endpoint = '') : URLRequest
+    {
+        return $this->createRequest($endpoint);
+    }
+}
+
+/**
+ * Thin test subclass of {@see BaseHeadMethod}, exposing the
+ * protected `createRequest()` method for inspection without
+ * sending an actual HTTP request.
+ */
+final class ConnectorMethodTestHeadMethod extends BaseHeadMethod
 {
     public function exposeCreateRequest(string $endpoint = '') : URLRequest
     {

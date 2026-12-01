@@ -626,7 +626,12 @@ a reference to the singleton never ends up pointing at stale, detached data.
 - **Never set `ssl_verify_*` directly.** TLS verification is controlled by
   `Connectors\Request\TLSSettings`, via the request (`setTLSVerification()`,
   `setTLSCAFile()`) or the app settings (`setConnectorsTLSVerify()`,
-  `setConnectorsTLSCAFile()`). A missing CA file fails with code `339010`.
+  `setConnectorsTLSCAFile()`). The fallbacks come from `TLSDefaultsInterface`;
+  `BaseRequest::createTLSSettings()` is the single wiring point, so overrides must wrap
+  or call the parent. The runtime kill switch (`connectors_tls_verification_disabled`)
+  is documented in the
+  [Connectors README](/src/classes/Connectors/README.md#emergency-kill-switch).
+  A missing CA file fails with code `339010`.
 
 ---
 

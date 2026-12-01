@@ -116,6 +116,26 @@ final class ProblemDetailAccessTest extends ApplicationTestCase
         return $e->getProblemDetail()?->getType();
     }
 
+    public function test_exceptionGetProblemDetail_cachesNull() : void
+    {
+        $response = $this->createResponse(500, 'application/problem+json', '');
+
+        $e = new ConnectorException(new StubConnector(), 'Failure');
+        $e->setResponse($response);
+
+        $this->assertNull($this->getProblemType($e));
+
+        // Fill the empty body in place; the cached null must not be re-evaluated.
+        $response->appendBody(self::PROBLEM_BODY);
+
+        $this->assertNull($this->getProblemType($e), 'A cached null must not be parsed again.');
+
+        // Setting the response resets the cache.
+        $e->setResponse($this->createResponse(409, 'application/problem+json', self::PROBLEM_BODY));
+
+        $this->assertSame('urn:problem:test:conflict', $this->getProblemType($e));
+    }
+
     public function test_exceptionGetProblemDetail_resetBySetters() : void
     {
         $otherBody = '{"type": "urn:problem:test:other", "title": "Other"}';

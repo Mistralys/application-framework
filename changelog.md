@@ -10,6 +10,10 @@
 - Connectors: `getTimeTaken()` is now readable after a transport failure, and the failure's developer info includes the elapsed time.
 - Connectors: The legacy `Connectors_*` classes were moved into the `Connectors` namespace; a Rector config migrates consuming code.
 - Connectors: `PATCH` support and `BasePatchMethod`.
+- App settings: Changes made through the `AppSettingsDevelMode` screen are now validated against the registered type and recorded in the message log via the new `AppSettingWriter` and `AppSettingValueRule`.
+- App settings: `AppSettingDef` and `AppSettingsRegistry::addSetting()` / `addSettingBool()` accept an optional `warnWhenEnabled` flag; the TLS kill switch uses it.
+- Connectors: `Connectors::createConnector()` now caches by resolved class, so a short ID and the full class name share one instance.
+- Connectors: `HEAD` support: `HTTPMethod::HEAD`, `makeHEAD()`/`isHEAD()` and `BaseHeadMethod`.
 - Connectors: The curl adapter now delivers bodies for `PATCH`, `DELETE` and other custom methods, and no longer sends chunked `PUT`s with a `Content-Length` header.
 - Connectors: TLS verification is now enabled by default, controlled by the new `TLSSettings` class, the `APP_CONNECTORS_TLS_VERIFY` / `APP_CONNECTORS_TLS_CA_FILE` settings, and per-request overrides (`setTLSVerification()`, `setTLSCAFile()`).
 - Connectors: TLS fallbacks are now supplied by an injectable `TLSDefaultsInterface` (default `AppConfigTLSDefaults`), and `BaseRequest::createTLSSettings()` is the overridable factory.

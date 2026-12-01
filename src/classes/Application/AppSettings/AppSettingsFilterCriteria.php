@@ -56,6 +56,15 @@ class AppSettingsFilterCriteria extends Application_FilterCriteria_DatabaseExten
         );
     }
 
+    /**
+     * Stores a setting without validation or audit logging. Writes
+     * made by a user should go through the audited
+     * {@see AppSettingWriter::write()} instead.
+     *
+     * @param string $name
+     * @param mixed $value
+     * @return $this
+     */
     public function addSetting(string $name, $value): self
     {
         Application_Driver::createSettings()->set($name, $value);
@@ -72,6 +81,14 @@ class AppSettingsFilterCriteria extends Application_FilterCriteria_DatabaseExten
         return Application_Driver::createSettings()->exists($name);
     }
 
+    /**
+     * Deletes a setting without audit logging. Deletions made by a
+     * user should go through the audited {@see AppSettingWriter::delete()}
+     * instead.
+     *
+     * @param string $name
+     * @return $this
+     */
     public function deleteSetting(string $name): self
     {
         Application_Driver::createSettings()->delete($name);

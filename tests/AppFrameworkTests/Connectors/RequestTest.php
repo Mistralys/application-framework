@@ -206,6 +206,9 @@ class RequestTest extends ApplicationTestCase
         $this->requestClass->makeGET();
         $this->assertTrue($this->requestClass->isGET());
 
+        $this->requestClass->makeHEAD();
+        $this->assertTrue($this->requestClass->isHEAD());
+
         $this->requestClass->makePOST();
         $this->assertTrue($this->requestClass->isPOST());
 
