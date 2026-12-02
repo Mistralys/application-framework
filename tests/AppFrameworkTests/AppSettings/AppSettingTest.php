@@ -34,6 +34,13 @@ final class AppSettingTest extends ApplicationTestCase
         $this->assertTrue((new AppSettingDef('x', AppSettingDef::SETTING_TYPE_BOOLEAN, '', true))->isWarnWhenEnabled());
     }
 
+    public function test_definition_hasNoPublicProperties() : void
+    {
+        $properties = (new \ReflectionClass(AppSettingDef::class))->getProperties(\ReflectionProperty::IS_PUBLIC);
+
+        $this->assertSame(array(), $properties);
+    }
+
     protected function setUp(): void
     {
         parent::setUp();

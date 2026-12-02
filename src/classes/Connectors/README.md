@@ -358,15 +358,16 @@ use Connectors\Connectors;
 
 $connector = Connectors::createConnector(MyConnector::class);
 
-// Constructor arguments can be passed as an indexed array
-$connectorWithArgs = Connectors::createConnector(MyConnector::class, array('argument1', 42));
+// Constructor arguments are passed variadically, after the class name
+$connectorWithArgs = Connectors::createConnector(MyConnector::class, 'argument1', 42);
 ```
 
 Short connector IDs (e.g. `Connectors::createConnector('Foo')`) resolve through
 the `Connectors_Connector_` class name prefix, for both `createConnector()` and
 `connectorExists()`. The instance cache is keyed on the resolved class, so a short
 ID and the full class name (with the same constructor arguments) share one cached
-instance.
+instance. Spelling variants of a class name (letter case, leading backslash) share
+it too.
 
 ### Checking if a connector exists
 
@@ -494,7 +495,8 @@ setting cannot be changed without a redeploy.
   boolean, integer and float settings, the old and new value. Enabling the
   switch is logged as a warning, because its definition is registered with
   `warnWhenEnabled`. Non-boolean values are rejected: only `true` or `false`
-  is accepted.
+  is accepted. Re-saving an unchanged value is logged as such ("rewritten, value
+  unchanged"), and deleting a setting that does not exist logs nothing.
 - **Precedence:** request override > kill switch > boot setting.
 - **Visibility:** the request log names `runtime kill switch` as the source of
   the verification flag, and the usual per-request "verification is DISABLED"

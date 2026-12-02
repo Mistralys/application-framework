@@ -166,6 +166,49 @@ abstract class DBHelper_BaseFilterCriteria extends Application_FilterCriteria_Da
     }
 
     /**
+     * Whether the primary key is appended to the `ORDER BY` as a
+     * tie-breaker, in the order direction.
+     *
+     * Opt in (by overriding this method to return `true`) when the
+     * collection is sorted by fields that can hold duplicate values,
+     * e.g. date columns with second resolution: without a tie-breaker,
+     * the database may return records with an equal sort value in any
+     * order, which makes paging unstable. Disabled by default, so the
+     * SQL of existing collections stays unchanged.
+     *
+     * @return bool
+     */
+    protected function isPrimaryKeyTieBreakerEnabled() : bool
+    {
+        return false;
+    }
+
+    /**
+     * Appends the primary key as a tie-breaker to the order direction if
+     * {@see self::isPrimaryKeyTieBreakerEnabled()} is enabled, unless the
+     * order field already is the primary key. This keeps paging stable,
+     * duplicate-free and gap-free when several records share the same
+     * value for the chosen order field (e.g. several records added
+     * within the same second).
+     *
+     * @return string
+     */
+    protected function buildOrderby() : string
+    {
+        $sql = parent::buildOrderby();
+
+        if(!$this->isPrimaryKeyTieBreakerEnabled()) {
+            return $sql;
+        }
+
+        if($sql === '' || $this->getOrderField() === $this->recordPrimaryName) {
+            return $sql;
+        }
+
+        return $sql.', '.$this->resolveTableSelector().'.`'.$this->recordPrimaryName.'` '.$this->getOrderDir();
+    }
+
+    /**
      * @return IntegerCollectionItemInterface[]
      * @throws DBHelper_Exception
      */

@@ -13,6 +13,7 @@ use AppUtils\ClassHelper\ClassNotImplementsException;
 use Connectors\Connector\ConnectorInterface;
 use Connectors\Connector\StubConnector;
 use Mistralys\VariableHasher\VariableHasher;
+use ReflectionClass;
 
 /**
  * External API connectors manager: handles access to
@@ -39,7 +40,8 @@ class Connectors
      * Connector instances are cached, so multiple calls with the same
      * arguments will return the same instance. The cache is keyed on the
      * resolved class, so a short ID and the full class name share one
-     * instance.
+     * instance, as do spelling variants of a class name (letter case,
+     * leading backslash).
      *
      * @param string|class-string<ConnectorInterface> $typeOrClass Connector type ID or class name.
      * @param mixed ...$constructorArguments Optional arguments to pass to the connector's constructor.
@@ -53,9 +55,11 @@ class Connectors
     {
         // Resolve the class first, so that a short ID and the full class
         // name share one cache entry. An unknown ID throws here, before
-        // anything is stored.
+        // anything is stored. An existing class name is canonicalized to
+        // the declared name, so spelling variants (case, leading
+        // backslash) share the instance, too.
         if(class_exists($typeOrClass)) {
-            $class = $typeOrClass;
+            $class = (new ReflectionClass($typeOrClass))->getName();
         } else {
             $class = ClassHelper::requireResolvedClass('Connectors_Connector_' . $typeOrClass);
         }

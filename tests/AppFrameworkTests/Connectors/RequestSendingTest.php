@@ -400,6 +400,32 @@ class RequestSendingTest extends ApplicationTestCase
         $this->assertSame(TLSSettings::SOURCE_APP, $request->getTLSSettings()->getVerifySource());
     }
 
+    /**
+     * With verification enabled, the TLS description is logged,
+     * but the disabled-verification warning is not.
+     */
+    public function test_tls_logOmitsWarningWhenVerificationEnabled() : void
+    {
+        $logger = AppFactory::createLogger();
+        $wasEnabled = $logger->isLoggingEnabled();
+        $logger->setLoggingEnabled(true);
+
+        try {
+            $logger->clearLog();
+
+            // Created after enabling logging: the request caches the logging state.
+            $request = $this->createRecordingRequest(new StubConnector(), new StaticTLSDefaults(true, ''));
+            $request->getData();
+
+            $log = implode("\n", $logger->getLog());
+        } finally {
+            $logger->setLoggingEnabled($wasEnabled);
+        }
+
+        $this->assertStringContainsString($request->getTLSSettings()->describe(), $log);
+        $this->assertStringNotContainsString(TLSSettings::WARNING_VERIFICATION_DISABLED, $log);
+    }
+
     // endregion
 
     private function createRecordingRequest(StubConnector $connector, ?TLSDefaultsInterface $tlsDefaults = null) : RecordingRequest

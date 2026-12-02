@@ -30,6 +30,11 @@ use DBHelper;
  * {@see AppSettingDef::isWarnWhenEnabled()} is logged with warning
  * severity when it is set to `true`; everything else is logged as info.
  *
+ * Writing a value that equals the stored one is still an operator action
+ * and stays on the audit trail, worded as "rewritten, value unchanged"
+ * instead of "changed". Deleting a setting that does not exist changes
+ * nothing, so it is a no-op that logs nothing and reports `false`.
+ *
  * Mirrored behaviour of the unaudited
  * {@see AppSettingsFilterCriteria::addSetting()} and
  * {@see AppSettingsFilterCriteria::deleteSetting()}.
@@ -60,6 +65,15 @@ class AppSettingWriter
      * Validates a value against the registered type of the setting.
      * Unregistered and string settings accept any value.
      *
+     * Integers must be whole numbers within the PHP integer range
+     * (leading zeros are tolerated). The range check exists because
+     * {@see DriverSettings::getInt()} casts with `(int)`, which saturates
+     * silently at the range limits instead of failing.
+     *
+     * Floats accept any `is_numeric()` form, including exponent notation
+     * like `1e3`, which reads correctly as a float. Non-finite values
+     * (e.g. `1e999`) are rejected.
+     *
      * @param string $name
      * @param string $value
      * @return string|null An error message, or null if the value is valid.
@@ -81,8 +95,17 @@ class AppSettingWriter
                 break;
 
             case AppSettingDef::SETTING_TYPE_INTEGER:
-                if(preg_match('/\A-?\d+\z/', $value) !== 1) {
+                if(preg_match('/\A(-?)0*(\d+)\z/', $value, $matches) !== 1) {
                     return t('This setting is an integer: please enter a whole number.');
+                }
+
+                // Leading zeros of the magnitude are removed, so that 007 stays valid.
+                if(filter_var($matches[1] . $matches[2], FILTER_VALIDATE_INT) === false) {
+                    return t(
+                        'This setting is an integer: the value must be between %1$s and %2$s.',
+                        (string)PHP_INT_MIN,
+                        (string)PHP_INT_MAX
+                    );
                 }
                 break;
 
@@ -115,11 +138,15 @@ class AppSettingWriter
         $def = $this->getDefinition($name);
         $logValues = $def !== null && $this->isLoggedType($def);
 
-        $message = sprintf(
-            'Application setting [%s] %s.',
-            $name,
-            $exists ? 'changed' : 'added'
-        );
+        if(!$exists) {
+            $action = 'added';
+        } else if((string)$oldValue === $value) {
+            $action = 'rewritten, value unchanged';
+        } else {
+            $action = 'changed';
+        }
+
+        $message = sprintf('Application setting [%s] %s.', $name, $action);
 
         if($logValues) {
             if($exists) {
@@ -144,12 +171,26 @@ class AppSettingWriter
      * of {@see AppSettingsFilterCriteria::deleteSetting()}: the driver
      * storage, and the raw record.
      *
+     * A setting that exists in neither place is not touched and nothing
+     * is logged. The raw record is checked as well, because
+     * {@see DriverSettings::exists()} is false for a stored empty string.
+     *
      * @param string $name
-     * @return void
+     * @return bool Whether the setting existed and was deleted.
      */
-    public function delete(string $name) : void
+    public function delete(string $name) : bool
     {
         DBHelper::requireTransaction('Delete an application setting');
+
+        $exists = $this->settings->exists($name)
+            || DBHelper::recordExists(
+                AppSettingsFilterCriteria::TABLE_NAME,
+                array(AppSettingsFilterCriteria::COL_DATA_KEY => $name)
+            );
+
+        if(!$exists) {
+            return false;
+        }
 
         $oldValue = $this->settings->get($name);
 
@@ -171,6 +212,32 @@ class AppSettingWriter
         }
 
         $this->log($message, false);
+
+        return true;
+    }
+
+    /**
+     * Deletes several settings, see {@see self::delete()}.
+     * Names that do not exist are skipped and not logged; a name
+     * listed more than once appears once in the result.
+     *
+     * @param array<int|string,string|int> $names
+     * @return list<string> The names of the settings actually deleted, in input order.
+     */
+    public function deleteMany(array $names) : array
+    {
+        $deleted = array();
+
+        foreach($names as $name)
+        {
+            $name = (string)$name;
+
+            if($this->delete($name)) {
+                $deleted[] = $name;
+            }
+        }
+
+        return $deleted;
     }
 
     private function log(string $message, bool $warning) : void

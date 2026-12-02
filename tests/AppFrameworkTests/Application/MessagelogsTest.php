@@ -6,6 +6,7 @@ namespace AppFrameworkTests\Application;
 
 use Application\AppFactory;
 use Application\Application;
+use Application_Messagelogs;
 use DBHelper;
 use PHPUnit\Framework\TestCase;
 
@@ -25,5 +26,71 @@ final class MessagelogsTest extends TestCase
         $this->assertSame((int)$user->getID(), $log->getUserID());
         
         DBHelper::rollbackTransaction();
+    }
+
+    public function test_sameDateOrderedByIDDescending() : void
+    {
+        DBHelper::startTransaction();
+
+        try {
+            $ids = $this->createEntriesWithIdenticalDate(3);
+
+            $criteria = AppFactory::createMessageLog()->getFilterCriteria();
+            $criteria->setOrderBy('date', 'DESC');
+
+            $this->assertSame(array_reverse($ids), $criteria->getIDs());
+        } finally {
+            DBHelper::rollbackTransaction();
+        }
+    }
+
+    public function test_sameDateOrderedByIDAscending() : void
+    {
+        DBHelper::startTransaction();
+
+        try {
+            $ids = $this->createEntriesWithIdenticalDate(3);
+
+            $criteria = AppFactory::createMessageLog()->getFilterCriteria();
+            $criteria->setOrderBy('date', 'ASC');
+
+            $this->assertSame($ids, $criteria->getIDs());
+        } finally {
+            DBHelper::rollbackTransaction();
+        }
+    }
+
+    public function test_orderByPrimaryKeyHasNoDuplicateTieBreaker() : void
+    {
+        $criteria = AppFactory::createMessageLog()->getFilterCriteria();
+        $criteria->setOrderBy(Application_Messagelogs::PRIMARY_NAME, 'ASC');
+
+        $sql = $criteria->renderQuery();
+
+        $this->assertSame(1, preg_match('/ORDER BY\s+([^\r\n]+)/', $sql, $matches), $sql);
+        $this->assertSame(1, substr_count($matches[1], 'log_id'), $sql);
+    }
+
+    /**
+     * Creates log entries and forces them to one identical date.
+     *
+     * @param int $count
+     * @return int[] The log IDs in creation order.
+     */
+    private function createEntriesWithIdenticalDate(int $count) : array
+    {
+        $log = AppFactory::createMessageLog();
+        $ids = array();
+
+        for($i = 0; $i < $count; $i++) {
+            $ids[] = $log->addInfo('Tie entry '.$i, 'tie-category')->getID();
+        }
+
+        DBHelper::update(
+            'UPDATE `'.Application_Messagelogs::TABLE_NAME.'` SET `date`=:date WHERE `category`=:category',
+            array('date' => '2026-01-01 12:00:00', 'category' => 'tie-category')
+        );
+
+        return $ids;
     }
 }

@@ -8,7 +8,9 @@ use AppFrameworkTestClasses\ApplicationTestCase;
 use AppUtils\ClassHelper\ClassNotExistsException;
 use Connectors\Connectors;
 use Connectors\Request\HTTPMethod;
+use TestDriver\Connectors\InspectableConnectors;
 use TestDriver\Connectors\InternalAjaxConnector;
+use TestDriver\Connectors\ParameterizedConnector;
 
 final class GeneralConnectorTest extends ApplicationTestCase
 {
@@ -48,6 +50,50 @@ final class GeneralConnectorTest extends ApplicationTestCase
         $this->expectException(ClassNotExistsException::class);
 
         Connectors::createConnector('UnknownConnector');
+    }
+
+    public function test_createConnectorClassNameSpellingVariantsShareInstance() : void
+    {
+        // The canonical spelling must come first: the autoloader is
+        // case-sensitive, so a differently cased name only resolves
+        // once the class has been loaded.
+        $canonical = Connectors::createConnector(ParameterizedConnector::class, 'spelling');
+
+        $this->assertSame(
+            $canonical,
+            Connectors::createConnector('\\' . ParameterizedConnector::class, 'spelling')
+        );
+
+        $this->assertSame(
+            $canonical,
+            Connectors::createConnector(strtoupper(ParameterizedConnector::class), 'spelling')
+        );
+    }
+
+    public function test_createConnectorDistinctArgumentsYieldDistinctInstances() : void
+    {
+        $a = Connectors::createConnector(ParameterizedConnector::class, 'a');
+        $b = Connectors::createConnector(ParameterizedConnector::class, 'b');
+
+        $this->assertInstanceOf(ParameterizedConnector::class, $a);
+        $this->assertInstanceOf(ParameterizedConnector::class, $b);
+        $this->assertNotSame($a, $b);
+        $this->assertSame('a', $a->getLabel());
+        $this->assertSame('b', $b->getLabel());
+    }
+
+    public function test_createConnectorUnknownIDLeavesCacheUntouched() : void
+    {
+        $before = InspectableConnectors::countCachedInstances();
+
+        try {
+            Connectors::createConnector('UnknownConnector');
+            $this->fail('Expected a ClassNotExistsException.');
+        } catch (ClassNotExistsException $e) {
+            $this->addToAssertionCount(1);
+        }
+
+        $this->assertSame($before, InspectableConnectors::countCachedInstances());
     }
 
     public function test_connectorExistsRejectsNonConnectorClass() : void

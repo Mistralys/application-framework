@@ -75,23 +75,14 @@ class MediaFilterCriteria extends DBHelper_BaseFilterCriteria implements Taggabl
     }
 
     /**
-     * Appends the primary key as a tie-breaker to the order direction,
-     * unless the order field already is the primary key. This keeps paging
-     * stable, duplicate-free and gap-free when several records share the
-     * same value for the chosen order field (e.g. several documents added
-     * within the same second).
+     * Several documents can be added within the same second, so the
+     * primary key breaks ties to keep paging stable.
      *
-     * @return string
+     * @return bool
      */
-    protected function buildOrderby() : string
+    protected function isPrimaryKeyTieBreakerEnabled() : bool
     {
-        $sql = parent::buildOrderby();
-
-        if($sql === '' || $this->getOrderField() === MediaCollection::PRIMARY_NAME) {
-            return $sql;
-        }
-
-        return $sql.', '.$this->getColPrimary().' '.$this->getOrderDir();
+        return true;
     }
 
     protected function _registerJoins(): void

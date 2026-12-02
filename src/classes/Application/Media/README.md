@@ -29,7 +29,8 @@ layers that were added on top of them.
   `file_size`/`keywords`/`description` metadata columns (see Requirements
   below) and tag support (`TagCollectionTrait`/`TaggableTrait`).
   `MediaFilterCriteria` adds `selectExtension(s)()` and `selectMediaType(s)()`
-  filters, and overrides `buildOrderby()` to append the primary key as a
+  filters, and enables the DBHelper base feature
+  `isPrimaryKeyTieBreakerEnabled()`, which appends the primary key as a
   tie-breaker in the order direction whenever the chosen order field is not
   already the primary key — so paging stays stable, duplicate-free and
   gap-free when several records share the same value for that field (e.g.

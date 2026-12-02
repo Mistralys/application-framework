@@ -10,6 +10,7 @@ use Application\AppSettings\AppSettingsRegistry;
 use Application\AppSettings\AppSettingWriter;
 use Application\Application;
 use Application_Driver;
+use Application_Driver_Storage_DB;
 use Application_Messagelogs;
 use Application_Messagelogs_Log;
 use AppUtils\ClassHelper;
@@ -72,6 +73,39 @@ final class AppSettingWriterTest extends ApplicationTestCase
         $this->expectException(DBHelper_Exception::class);
 
         (new AppSettingWriter())->write(self::UNREGISTERED_KEY, 'abc');
+    }
+
+    public function test_delete_storedEmptyStringIsDeleted() : void
+    {
+        DBHelper::insertDynamic(
+            AppSettingsFilterCriteria::TABLE_NAME,
+            array(
+                AppSettingsFilterCriteria::COL_DATA_KEY => self::UNREGISTERED_KEY,
+                AppSettingsFilterCriteria::COL_DATA_VALUE => '',
+                Application_Driver_Storage_DB::COL_ROLE => Application_Driver::SETTING_ROLE_PERSISTENT
+            )
+        );
+
+        $this->assertFalse(Application_Driver::createSettings()->exists(self::UNREGISTERED_KEY));
+
+        $this->assertTrue((new AppSettingWriter())->delete(self::UNREGISTERED_KEY));
+
+        $this->assertFalse(DBHelper::recordExists(
+            AppSettingsFilterCriteria::TABLE_NAME,
+            array(AppSettingsFilterCriteria::COL_DATA_KEY => self::UNREGISTERED_KEY)
+        ));
+
+        $this->assertSame(1, AppFactory::createMessageLog()->countRecords());
+        $this->assertStringContainsString('deleted', $this->getLastLog()->getMessage());
+    }
+
+    public function test_delete_requiresTransaction() : void
+    {
+        DBHelper::rollbackTransaction();
+
+        $this->expectException(DBHelper_Exception::class);
+
+        (new AppSettingWriter())->delete(self::UNREGISTERED_KEY);
     }
 
     public function test_write_changeLogsOldAndNewValue() : void
@@ -147,6 +181,110 @@ final class AppSettingWriterTest extends ApplicationTestCase
 
         $this->assertNull($writer->validateValue('writer_test_float', '1.5'));
         $this->assertNotNull($writer->validateValue('writer_test_float', 'abc'));
+    }
+
+    public function test_validateValue_integerRange() : void
+    {
+        $writer = new AppSettingWriter(null, $this->createRegistryWithNumericSettings());
+
+        foreach(array('9223372036854775808', '-9223372036854775809', '99999999999999999999') as $value) {
+            $error = $writer->validateValue('writer_test_int', $value);
+            $this->assertNotNull($error, sprintf('Value [%s] should be rejected.', $value));
+            $this->assertStringContainsString((string)PHP_INT_MAX, $error);
+        }
+
+        foreach(array('9223372036854775807', '-9223372036854775808', '007') as $value) {
+            $this->assertNull($writer->validateValue('writer_test_int', $value), sprintf('Value [%s] should be accepted.', $value));
+        }
+    }
+
+    public function test_validateValue_integerLeadingZeroEdgeCases() : void
+    {
+        $writer = new AppSettingWriter(null, $this->createRegistryWithNumericSettings());
+
+        foreach(array('0', '000', '-0', '-007', '0009223372036854775807') as $value) {
+            $this->assertNull($writer->validateValue('writer_test_int', $value), sprintf('Value [%s] should be accepted.', $value));
+        }
+
+        $this->assertNotNull($writer->validateValue('writer_test_int', '-0009223372036854775809'));
+    }
+
+    public function test_validateValue_floatForms() : void
+    {
+        $writer = new AppSettingWriter(null, $this->createRegistryWithNumericSettings());
+
+        foreach(array('1e3', '-2.5E-3', '0.5') as $value) {
+            $this->assertNull($writer->validateValue('writer_test_float', $value), sprintf('Value [%s] should be accepted.', $value));
+        }
+
+        foreach(array('1e999', 'abc') as $value) {
+            $this->assertNotNull($writer->validateValue('writer_test_float', $value), sprintf('Value [%s] should be rejected.', $value));
+        }
+    }
+
+    public function test_write_unchangedValueLoggedAsRewritten() : void
+    {
+        $writer = new AppSettingWriter();
+
+        $writer->write(DeeplHelper::APP_SETTING_PROXY_ENABLED, 'true');
+        $writer->write(DeeplHelper::APP_SETTING_PROXY_ENABLED, 'true');
+
+        $message = $this->getLastLog()->getMessage();
+
+        $this->assertStringContainsString('rewritten, value unchanged', $message);
+        $this->assertStringNotContainsString('] changed', $message);
+        $this->assertStringContainsString('New value: [true]', $message);
+    }
+
+    public function test_delete_missingKeyIsNoOp() : void
+    {
+        $this->assertFalse((new AppSettingWriter())->delete(self::UNREGISTERED_KEY));
+
+        $this->assertSame(0, AppFactory::createMessageLog()->countRecords());
+    }
+
+    public function test_delete_existingKeyReturnsTrue() : void
+    {
+        $writer = new AppSettingWriter();
+        $writer->write(self::UNREGISTERED_KEY, 'abc');
+
+        $this->assertSame(1, AppFactory::createMessageLog()->countRecords());
+
+        $this->assertTrue($writer->delete(self::UNREGISTERED_KEY));
+
+        $this->assertFalse(Application_Driver::createSettings()->exists(self::UNREGISTERED_KEY));
+        $this->assertSame(2, AppFactory::createMessageLog()->countRecords());
+    }
+
+    public function test_deleteMany_returnsDeletedNames() : void
+    {
+        $writer = new AppSettingWriter();
+        $writer->write(self::UNREGISTERED_KEY, 'abc');
+        $writer->write(self::UNREGISTERED_KEY . '_2', 'def');
+
+        $this->assertSame(2, AppFactory::createMessageLog()->countRecords());
+
+        $deleted = $writer->deleteMany(array(
+            self::UNREGISTERED_KEY,
+            self::UNREGISTERED_KEY . '_missing',
+            self::UNREGISTERED_KEY . '_2'
+        ));
+
+        $this->assertSame(array(self::UNREGISTERED_KEY, self::UNREGISTERED_KEY . '_2'), $deleted);
+        $this->assertSame(4, AppFactory::createMessageLog()->countRecords());
+    }
+
+    public function test_deleteMany_duplicateNameListedOnce() : void
+    {
+        $writer = new AppSettingWriter();
+        $writer->write(self::UNREGISTERED_KEY, 'abc');
+
+        $this->assertSame(1, AppFactory::createMessageLog()->countRecords());
+
+        $deleted = $writer->deleteMany(array(self::UNREGISTERED_KEY, self::UNREGISTERED_KEY));
+
+        $this->assertSame(array(self::UNREGISTERED_KEY), $deleted);
+        $this->assertSame(2, AppFactory::createMessageLog()->countRecords());
     }
 
     public function test_validateValue_unregisteredAndStringAcceptAnything() : void

@@ -12,7 +12,7 @@ use Application\Admin\Area\BaseMode;
 use Application\Admin\Traits\DevelModeInterface;
 use Application\Admin\Traits\DevelModeTrait;
 use Application\AppFactory;
-use Application\AppSettings\Admin\AppSettingValueRule;
+use Application\AppSettings\Admin\AppSettingsEditForm;
 use Application\AppSettings\AppSettingDef;
 use Application\AppSettings\AppSettingWriter;
 use Application\AppSettings\AppSettingsFilterCriteria;
@@ -44,6 +44,7 @@ class AppSettingsDevelMode extends BaseMode implements DevelModeInterface
     protected UI_DataGrid $datagrid;
     protected string $elDataKeyID = '';
     protected string $elValueID = '';
+    protected AppSettingsEditForm $editForm;
     protected AppSettingsFilterSettings $filterSettings;
     protected AppSettingsFilterCriteria $filterCriteria;
 
@@ -90,31 +91,31 @@ class AppSettingsDevelMode extends BaseMode implements DevelModeInterface
         $this->createDatagrid();
 
         if ($this->isFormValid()) {
-            $values = $this->formableForm->getValues();
-
             $this->startTransaction();
-            $exists = (new AppSettingWriter())->write((string)$values['key'], (string)$values['value']);
+            $result = $this->editForm->process();
             $this->endTransaction();
 
-            if ($exists) {
+            if ($result !== null && $result->isOverwritten()) {
                 $this->redirectWithSuccessMessage(
                         t(
                                 'The setting %1$s has been overwritten successfully at %2$s.',
-                                $values['key'],
+                                $this->escapeKey($result->getKey()),
                                 date('H:i:s')
                         ),
                         $this->getURL()
                 );
             }
 
-            $this->redirectWithSuccessMessage(
-                    t(
-                            'The setting %1$s has been added successfully at %2$s.',
-                            $values['key'],
-                            date('H:i:s')
-                    ),
-                    $this->getURL()
-            );
+            if ($result !== null) {
+                $this->redirectWithSuccessMessage(
+                        t(
+                                'The setting %1$s has been added successfully at %2$s.',
+                                $this->escapeKey($result->getKey()),
+                                date('H:i:s')
+                        ),
+                        $this->getURL()
+                );
+            }
         }
 
         return true;
@@ -225,23 +226,11 @@ class AppSettingsDevelMode extends BaseMode implements DevelModeInterface
 
         $this->addFormablePageVars();
 
-        $text = $this->addElementText('key', t('Data key'));
-        $text->addClass('input-block');
-        $text->addFilterTrim();
-        $this->makeLengthLimited($text, 1, 160);
-        $this->makeRequired($text);
+        $this->editForm = new AppSettingsEditForm($this);
+        $this->editForm->build();
 
-        $this->elDataKeyID = $text->getId();
-
-        $value = $this->addElementTextarea('value', t('Value'));
-        $value->removeClass('input-xxlarge');
-        $value->addClass('input-block');
-        $value->addFilterTrim();
-        $this->makeRequired($value);
-
-        $this->elValueID = $value->getId();
-
-        (new AppSettingValueRule())->applyTo($this, $text, $value);
+        $this->elDataKeyID = $this->editForm->getKeyElement()->getId();
+        $this->elValueID = $this->editForm->getValueElement()->getId();
 
         $this->formableForm->addPrimarySubmit(UI::icon()->add() . ' ' . t('Add / overwrite setting'));
     }
@@ -277,22 +266,16 @@ class AppSettingsDevelMode extends BaseMode implements DevelModeInterface
         $ids = $action->getSelectedValues();
 
         $this->startTransaction();
-
-        $writer = new AppSettingWriter();
-
-        foreach ($ids as $id) {
-            $writer->delete((string)$id);
-        }
-
+        $deleted = (new AppSettingWriter())->deleteMany(array_map('strval', $ids));
         $this->endTransaction();
 
-        $total = count($ids);
+        $total = count($deleted);
 
         if ($total === 1) {
             $this->redirectWithSuccessMessage(
                     t(
                             'The setting %1$s has been successfully deleted at %2$s.',
-                            $ids[0],
+                            $this->escapeKey($deleted[0]),
                             date('H:i:s')
                     ),
                     $this->getURL()
@@ -311,8 +294,16 @@ class AppSettingsDevelMode extends BaseMode implements DevelModeInterface
         $this->redirectWithInfoMessage(
                 UI::icon()->information() . ' ' .
                 '<b>' . t('No settings deleted:') . '</b> ' .
-                t('No settings were selected.'),
+                ($ids === array() ? t('No settings were selected.') : t('None of the selected settings exist anymore.')),
                 $this->getURL()
         );
+    }
+
+    /**
+     * Setting keys are operator input and redirect messages are HTML, so keys must be escaped.
+     */
+    private function escapeKey(string $key): string
+    {
+        return htmlspecialchars($key, ENT_QUOTES);
     }
 }

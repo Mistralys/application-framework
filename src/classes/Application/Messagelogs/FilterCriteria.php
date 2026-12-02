@@ -8,6 +8,18 @@
  */
 class Application_Messagelogs_FilterCriteria extends DBHelper_BaseFilterCriteria
 {
+    /**
+     * Entries are stamped with second resolution, so several entries
+     * share the same date: the primary key breaks ties, which keeps the
+     * log order stable.
+     *
+     * @return bool
+     */
+    protected function isPrimaryKeyTieBreakerEnabled() : bool
+    {
+        return true;
+    }
+
     protected function prepareQuery() : void
     {
         $this->addDateSearch('date', '`date`');

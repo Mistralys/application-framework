@@ -20,6 +20,7 @@ parameters:
         - ./tests/phpstan/constants.php
         - ./tests/phpstan/cli-utilities-stubs.php
         - ./tests/bootstrap.php
+        - ./tests/phpstan/cas-constants.php
     paths:
         - ./src
         - ./tests/AppFrameworkTestClasses

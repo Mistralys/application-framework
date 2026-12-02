@@ -12,7 +12,12 @@
 - Connectors: `PATCH` support and `BasePatchMethod`.
 - App settings: Changes made through the `AppSettingsDevelMode` screen are now validated against the registered type and recorded in the message log via the new `AppSettingWriter` and `AppSettingValueRule`.
 - App settings: `AppSettingDef` and `AppSettingsRegistry::addSetting()` / `addSettingBool()` accept an optional `warnWhenEnabled` flag; the TLS kill switch uses it.
-- Connectors: `Connectors::createConnector()` now caches by resolved class, so a short ID and the full class name share one instance.
+- Connectors: `Connectors::createConnector()` now caches by canonical resolved class, so a short ID, the full class name and its spelling variants (letter case, leading backslash) share one instance.
+- App settings: `AppSettingWriter` now rejects integer values outside the PHP integer range.
+- App settings: `AppSettingWriter` logs re-saving an unchanged value as "rewritten, value unchanged".
+- App settings: `AppSettingWriter::delete()` is a no-op for a missing key and returns `bool`; new `deleteMany()` returns the names of the deleted settings.
+- App settings: The `AppSettingsDevelMode` edit form now lives in the testable `AppSettingsEditForm` (with `AppSettingsEditResult`); the screen delegates to it and to `deleteMany()`, escapes setting keys in its messages, and reports a bulk delete of settings that no longer exist as such instead of as an empty selection; `build()` is idempotent.
+- DBHelper: New opt-in `isPrimaryKeyTieBreakerEnabled()` hook on `DBHelper_BaseFilterCriteria` appends the primary key to the `ORDER BY`; the media collection and the message log use it (stable message-log order).
 - Connectors: `HEAD` support: `HTTPMethod::HEAD`, `makeHEAD()`/`isHEAD()` and `BaseHeadMethod`.
 - Connectors: The curl adapter now delivers bodies for `PATCH`, `DELETE` and other custom methods, and no longer sends chunked `PUT`s with a `Content-Length` header.
 - Connectors: TLS verification is now enabled by default, controlled by the new `TLSSettings` class, the `APP_CONNECTORS_TLS_VERIFY` / `APP_CONNECTORS_TLS_CA_FILE` settings, and per-request overrides (`setTLSVerification()`, `setTLSCAFile()`).
@@ -85,6 +90,10 @@ will now send it.
 `BaseGetMethod::getValidResponseCodes()` is removed. It was untyped, unused by
 any part of the framework, and superseded by the new `getExpectedResponseCodes()` hook on
 `BaseConnectorMethod`.
+
+The `AppSettingDef` properties (`$name`, `$type`, `$description`) are now private, and the new
+`$warnWhenEnabled` is private from the start. Code reading them directly must use `getName()`,
+`getType()`, `getDescription()` and `isWarnWhenEnabled()`.
 
 A transport-level failure while sending a request (`HTTP_Request2_ConnectionException` or
 `HTTP_Request2_MessageException`) is now wrapped and re-thrown as `ConnectorException` with code

@@ -121,6 +121,17 @@ to implement record-specific filters. For example, a product available in
 specific countries will typically have a method to select one or more
 countries to filter the list with.
 
+#### Opt-in primary key tie-breaker
+
+Records that share the same value for the order field (e.g. a date column
+with second resolution) can be returned in any order by the database, which
+makes paging unstable. A filter criteria class can opt in to a tie-breaker
+by overriding `isPrimaryKeyTieBreakerEnabled()` to return `true`: the
+primary key is then appended to the `ORDER BY` in the order direction
+(unless it already is the order field). It is disabled by default, so the
+SQL of existing collections stays unchanged. The media collection and the
+message log use it.
+
 ### The Filter Settings
 
 - Patterns: Form Model Pattern

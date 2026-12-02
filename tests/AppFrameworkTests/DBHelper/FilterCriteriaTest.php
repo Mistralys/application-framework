@@ -34,6 +34,19 @@ final class FilterCriteriaTest extends ApplicationTestCase
         $this->assertEmpty($this->filters->getQueryVariables());
     }
 
+    /**
+     * Collections that do not opt in to the primary key tie-breaker
+     * keep their single-field `ORDER BY`.
+     */
+    public function test_orderByWithoutTieBreakerOptInIsSingleField() : void
+    {
+        $sql = $this->filters->renderQuery();
+
+        $this->assertSame(1, preg_match('/ORDER BY\s+([^\r\n]+)/', $sql, $matches), $sql);
+        $this->assertStringNotContainsString(',', $matches[1], $sql);
+        $this->assertStringNotContainsString('news_id', $matches[1], $sql);
+    }
+
     private NewsFilterCriteria $filters;
 
     protected function setUp(): void

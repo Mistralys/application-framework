@@ -13,10 +13,10 @@ class AppSettingDef implements StringPrimaryRecordInterface
     public const string SETTING_TYPE_INTEGER = 'integer';
     public const string SETTING_TYPE_FLOAT = 'float';
 
-    public string $name;
-    public string $type;
-    public string $description;
-    public bool $warnWhenEnabled;
+    private string $name;
+    private string $type;
+    private string $description;
+    private bool $warnWhenEnabled;
 
     public function __construct(string $name, string $type, string $description = '', bool $warnWhenEnabled = false)
     {
