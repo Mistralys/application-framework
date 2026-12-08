@@ -1,5 +1,19 @@
 # Application Framework Changelog
 
+## v7.8.1 - CAS Fixed Service URL
+
+**CAS logins now send one fixed service URL, the application root, so only that URL needs registering.**
+Users still return to the page they originally requested, and background requests no longer
+overwrite that stored return page. Login errors are also logged with their message.
+
+- CAS: The service URL sent to the CAS server is now fixed to the application root; register it.
+- Session: Background requests no longer overwrite the stored return page.
+- CAS: Users are still returned to the page they originally requested.
+- CAS: Errors during login are now logged with their message.
+- Session: Added an overridable check for authentication callback requests.
+- Session: Control characters are stripped from the return URI in log output.
+- Docs: Added a Session & Authentication document to the project manifest.
+
 ## v7.8.0 - Conditional API Parameter Rule
 
 - API: Added a rule rejecting a parameter unless another has an allowed value (error 183602).
