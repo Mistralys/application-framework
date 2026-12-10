@@ -12,12 +12,11 @@ namespace Application\Bootstrap;
 use Application\AppFactory;
 use Application\Application;
 use Application\DeploymentRegistry\DeploymentRegistry;
-use Application\SystemMails\SystemMail;
+use Application\ConfigSettings\BaseConfigRegistry;
 use Application_Bootstrap;
 use Application_Bootstrap_Screen;
 use DBHelper;
 use Throwable;
-use function AppUtils\parseThrowable;
 
 /**
  * Deployment callback bootstrapper: Creates an instance of
@@ -78,15 +77,14 @@ class DeployCallbackBootstrap extends Application_Bootstrap_Screen
 
         // Send an email with the status of the operation
         try {
-            if ($exception !== null) {
-                $this->sendMailError($exception);
-            } else {
-                $this->sendMailSuccess();
-            }
+            $this->sendMail($exception);
         }
         catch (Throwable $e)
         {
             $this->logError('An exception occurred while sending the email: #%s "%s"', $e->getCode(), $e->getMessage());
+
+            // The message is passed as data, never as a format string.
+            error_log('Deployment callback: sending the status mail failed. '.$e->getCode().' '.$e->getMessage());
 
             // We cannot do more than log the exception.
             Application_Bootstrap::convertException($e)->log();
@@ -99,44 +97,34 @@ class DeployCallbackBootstrap extends Application_Bootstrap_Screen
         Application::exit('Bootstrap callback complete');
     }
 
-    private function sendMailError(Throwable $e) : void
+    private function sendMail(?Throwable $exception) : void
     {
-        $mail = AppFactory::createSystemMailer()->createMail();
+        $builder = new DeployCallbackMailBuilder(
+            AppFactory::createSystemMailer(),
+            $this->resolveAppName(),
+            isset($this->driver)
+        );
 
-        $mail->setSubject(sprintf('%1$s deployment callback error', $this->driver->getAppNameShort()))
-            ->para('The deployment callback encountered an error.');
-
-        $this->addThrowable($mail, $e);
-
+        $mail = $exception !== null ? $builder->createErrorMail($exception) : $builder->createSuccessMail();
         $mail->send();
+
+        $this->log('Status mail sent to [%s].', implode(', ', $mail->getRecipients()));
     }
 
-    private function addThrowable(SystemMail $mail, Throwable $e) : void
+    /**
+     * Resolves the application name without requiring the driver
+     * or a selected locale, since the mail may report an early-boot failure.
+     */
+    private function resolveAppName() : string
     {
-        $mail
-            ->para('<strong>Exception: '.get_class($e).'</strong>')
-            ->para('Message: '.$e->getMessage())
-            ->para('Code: '.$e->getCode())
-            ->para('File: '.$e->getFile().':'.$e->getLine())
-            ->para('')
-            ->para('Stack trace:')
-            ->preformatted(parseThrowable($e)->toString());
-
-        $previous = $e->getPrevious();
-        if($previous !== null) {
-            $mail->separator();
-            $this->addThrowable($mail, $previous);
+        if(isset($this->driver)) {
+            return $this->driver->getAppNameShort();
         }
-    }
 
-    private function sendMailSuccess() : void
-    {
-        $mail = AppFactory::createSystemMailer()->createMail();
+        if(defined(BaseConfigRegistry::SYSTEM_NAME)) {
+            return (string)constant(BaseConfigRegistry::SYSTEM_NAME);
+        }
 
-        $mail->setSubject(sprintf('%1$s deployment successful', $this->driver->getAppNameShort()))
-            ->para('The deployment callback has been executed successfully.')
-            ->para('Completion time: <strong>'.date('Y-m-d H:i:s').'</strong>');
-
-        $mail->send();
+        return 'Application';
     }
 }

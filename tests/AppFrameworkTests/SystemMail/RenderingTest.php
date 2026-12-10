@@ -27,6 +27,14 @@ final class RenderingTest extends ApplicationTestCase
         $this->assertStringContainsString('Preheader text', $mail->renderHTML());
     }
 
+    public function test_preheaderAcceptsNumbers() : void
+    {
+        $mail = $this->mailer->createMail();
+        $mail->setPreheaderText(42);
+
+        $this->assertSame('42', $mail->getPreheaderText());
+    }
+
     public function test_paragraph() : void
     {
         $mail = $this->mailer->createMail();
@@ -46,6 +54,25 @@ final class RenderingTest extends ApplicationTestCase
         $html = $mail->renderHTML();
         $this->assertStringContainsString('Button text', $html);
         $this->assertStringContainsString('https://example.com', $html);
+    }
+
+    public function test_preformattedIsEscaped() : void
+    {
+        $mail = $this->mailer->createMail();
+        $mail->preformatted('a <script>alert(1)</script> b');
+
+        $html = $mail->renderHTML();
+        $this->assertStringContainsString('&lt;script&gt;', $html);
+        $this->assertStringNotContainsString('<script>alert(1)', $html);
+    }
+
+    public function test_buttonURLIsEscaped() : void
+    {
+        $mail = $this->mailer->createMail();
+        $mail->button('Go', 'https://example.com/?a=1&b="2"');
+
+        $html = $mail->renderHTML();
+        $this->assertStringContainsString('href="https://example.com/?a=1&amp;b=&quot;2&quot;"', $html);
     }
 
     public function test_recipientsNotEmpty() : void
@@ -81,7 +108,7 @@ final class RenderingTest extends ApplicationTestCase
         $mail->setSubject('Some subject');
         $mail->para('Some content');
 
-        $this->assertNotNull($mail->createMailer());
+        $this->assertSame('Some subject', $mail->createMailer()->Subject);
     }
 
     private SystemMailer $mailer;

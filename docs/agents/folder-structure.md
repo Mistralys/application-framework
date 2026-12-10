@@ -51,7 +51,7 @@
 - `AppFactory`: Support classes for the `AppFactory` class.
 - `AppSets`: Enabled features system. Management classes for selecting which features of the application to enable for this installation.
 - `AppSettings`: Management classes for application settings stored in the DB.
-- `Bootstrap`: Bootstrapper system and entry classes for the application's render / process modes.
+- `Bootstrap`: Bootstrapper system and entry classes for the application's render / process modes. `Screen/DeployCallbackBootstrap` sends a status mail after a deployment, built by `Screen/DeployCallbackMailBuilder` (English-only, no `t()`, usable without an initialized driver or selected locale); it falls back to a plain-text-only mail when the driver is not initialized. A failed mail is logged to the bootstrap log, the framework error log and PHP's `error_log()`, and never changes the HTTP status, which reflects only the deployment result.
 - `CacheControl`: Cache storage handling system.
 - `Changelog`: Changelog management classes.
 - `Collection`: Interfaces and base classes for the record collection system.
@@ -119,7 +119,10 @@
 - `SourceFolders`: Registry classes for folders from which classes can be loaded dynamically.
 - `StateHandler`: Record state handling classes (draft, finalized, inactive...).
 - `Stubs`: General-purpose stub classes, mainly used for static code analysis.
-- `SystemMails`: Classes that handle known framework system emails.
+- `SystemMails`: Classes that handle known framework system emails. `SystemMailer` owns sender, configured recipients and the transport; `SystemMail` builds one PHPMailer and throws `SystemMailException` (codes 159601-159607) on any failure.
+  - `Transport`: Delivery seam. `SystemMailTransportInterface` (label, diagnostics, `send(PHPMailer)`; locale-independent) with the default `MailFunctionTransport` using PHP `mail()`.
+  - `Diagnostics`: `TestMailSender` sends a diagnostic test mail to one configured recipient and returns a `TestMailResult` value object (success flag, recipient, transport label, send time, `SystemMailException` on failure) instead of throwing, so a screen can show the full failure detail.
+  - `Admin`: Module-local Developer tools screen, following the DeepL helper pattern. `SystemMailTestDevMode` (`devel.system-mail-test`, listed under "Tools") shows sender, recipients and transport diagnostics and sends a test mail to one configured recipient via `TestMailSender`, rendering the result in place. `SystemMailScreenRights::SCREEN_TEST_MAIL` is the developer right; `SystemMailAdminURLs` is reached through `SystemMailer::adminURL()`.
 - `Tags`: The tagging system. Management and collection classes and scaffolding for tag handling.
 - `TimeTracker`: The time tracking module for people to store time worked on projects.
 - `Traits`: General-purpose traits.

@@ -10,8 +10,12 @@ use Application\Admin\Index\AdminScreenIndexer;
 use Application\Admin\Index\ScreenDataInterface;
 use Application\API\Admin\Screens\Mode\View\APIKeys\APIKeysListAction;
 use Application\AppFactory;
+use Application\SystemMails\Admin\Screens\SystemMailTestDevMode;
+use Application\SystemMails\Admin\SystemMailScreenRights;
 use AppLocalize\Localization;
 use AppLocalize\Localization\Locale\de_DE;
+use Application_User;
+use ReflectionClass;
 use RuntimeException;
 
 final class IndexerTests extends ApplicationTestCase
@@ -93,5 +97,22 @@ final class IndexerTests extends ApplicationTestCase
         $this->assertSame($instance, $reloaded);
         $this->assertSame($instance, AdminScreenIndex::getInstance());
         $this->assertNotEmpty($instance->getAdminAreas());
+    }
+
+    public function test_systemMailTestScreenIsIndexed() : void
+    {
+        $this->assertSame(
+            SystemMailTestDevMode::class,
+            AdminScreenIndex::getInstance()->getClassByURLPath('devel.system-mail-test')
+        );
+    }
+
+    public function test_systemMailTestScreenRequiresDeveloperRight() : void
+    {
+        $this->assertSame(Application_User::RIGHT_DEVELOPER, SystemMailScreenRights::SCREEN_TEST_MAIL);
+
+        // The constructor needs an area; the right does not depend on it.
+        $screen = new ReflectionClass(SystemMailTestDevMode::class)->newInstanceWithoutConstructor();
+        $this->assertSame(SystemMailScreenRights::SCREEN_TEST_MAIL, $screen->getRequiredRight());
     }
 }

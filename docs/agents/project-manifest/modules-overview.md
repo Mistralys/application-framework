@@ -1,14 +1,14 @@
 # Modules Overview
 
-> Auto-generated on 2026-10-28 13:10:35. Do not edit manually.
+> Auto-generated on 2026-12-10 10:44:30. Do not edit manually.
 
-Total: 27 modules across 1 package.
+Total: 28 modules across 1 package.
 
 ## mistralys/application_framework
 
 | ID | Label | Description | Source Path | Context Docs | Related Modules |
 |----|-------|-------------|-------------|--------------|-----------------|
-| `admin` | Administration Screens | Hierarchical administration screen system providing the Area → Mode → Submode → Action screen lifecycle, rendering pipeline, rights, locking, and navigation. | `src/classes/Application/Admin/` | `.context/modules/admin/` | ui, event-handler, application-sets |
+| `admin` | Administration Screens | Hierarchical administration screen system providing the Area → Mode → Submode → Action screen lifecycle, rendering pipeline, rights, locking, and navigation. | `src/classes/Application/Admin/` | `.context/modules/admin/` | ui, event-handler, application-sets, system-mails |
 | `ai` | AI Tools | Infrastructure for exposing application logic as cacheable AI tools and serving them via an MCP server over stdio. | `src/classes/Application/AI/` | `.context/modules/ai/` | event-handler, countries |
 | `api` | API | Central API subsystem providing request dispatching, method registration, versioning, response envelope construction, documentation, and remote API consumption. The APIManager singleton processes requests by resolving method names via APIMethodIndex, instantiating method classes extending BaseAPIMethod, and delegating the full lifecycle (parameter validation, execution, response). Methods declare group affiliation (APIGroupInterface), version support (VersionedAPIInterface/VersionedAPITrait with per-version response classes), and response format via mix-in traits (JSONResponseInterface, JSONRequestInterface, DryRunAPIInterface). AppAPIConnector provides an HTTP client for consuming other framework applications' APIs remotely. | `src/classes/Application/API/` | `.context/modules/api/` | api-parameters, api-cache, api-openapi, api-clients, connectors, event-handler, countries-api, media |
 | `api-cache` | API Cache | File-based response caching for API methods. Provides a two-tier interface/trait composition pattern: (1) CacheableAPIMethodInterface + CacheableAPIMethodTrait for stateless, non-user-scoped methods; (2) UserScopedCacheInterface + UserScopedCacheTrait for user-specific methods that require per-user cache isolation — the trait automatically injects _userScope into the cache key using the array union operator so a user identifier can never be silently omitted or overwritten. Covers the full caching pipeline: strategy abstraction (APICacheStrategyInterface, FixedDurationStrategy, ManualOnlyStrategy with STRATEGY_ID PascalCase constants), file system management (APICacheManager: storage layout, method-level invalidation with path-traversal guard via APICacheException, cache size reporting), deterministic cache key generation via MD5 hash of method name + version + json_encode of sorted key parameters, read/write/invalidate operations (CacheableAPIMethodTrait: readFromCache returns null on miss, expired entry, or corrupt file — corrupt files are automatically deleted; writeToCache auto-creates parent dirs via JSONFile::putData; invalidateCache delegates to APICacheManager::invalidateMethod), error handling (APICacheException with ERROR_EMPTY_USER_CACHE_IDENTIFIER, ERROR_INVALID_METHOD_NAME, ERROR_CACHE_FILE_CORRUPT constants), and CacheControl admin UI integration (APIResponseCacheLocation). | `src/classes/Application/API/Cache/` | `.context/modules/api-cache/` | api-openapi, api, api-parameters |
@@ -24,6 +24,7 @@ Total: 27 modules across 1 package.
 | `event-handler` | Event Handling | Comprehensive event handling system supporting global events, instance-scoped Eventable objects, and offline just-in-time event listeners. | `src/classes/Application/EventHandler/` | `.context/modules/event-handler/` | ui, ui-form, db-helper, composer, admin, ai, api, countries |
 | `markdown-renderer` | Markdown Renderer | Converts Markdown text to styled HTML using CommonMark with GFM extensions, extended with custom tags for media library images and API documentation links. | `src/classes/Application/MarkdownRenderer/` | `.context/modules/markdown-renderer/` | ui |
 | `media` | Media | Media document management for the Application Framework: storing, serving and validating uploaded files (images, PDFs and other registered document types), with database metadata (name, type, extension, size, description, keywords) and physical file storage kept in sync. Covers the legacy Application_Media/Application_Media_Document domain classes, the namespaced Collection/Record layer, the Writer/ write path (MediaFileContent, MediaFileValidator, MediaDocumentWriter, MediaWriterException), and the five-method Media Document API (Add/Get/GetList/Update/Delete), built from composable interface+trait pieces following the API Lego Rule. | `src/classes/Application/Media/` | `.context/modules/media/` | api, api-parameters, db-helper |
+| `system-mails` | System Mails | Framework system emails such as the deployment callback's status mails: building a mail from subject and content blocks (HTML body plus plain-text alternative), sending it through a replaceable transport, and reporting every failure as a logged SystemMailException (codes 159601 to 159607). Locale-independent so it works before localization is initialized. Includes the System mail test screen in the Developer tools. | `src/classes/Application/SystemMails/` | `.context/modules/system-mails/` | admin |
 | `ui` | User Interface | Central rendering layer of the framework: the UI singleton, Bootstrap component abstractions, page composition, client-side resource management, and the PHP-based theming engine. | `src/classes/UI/` | `.context/modules/ui/` | event-handler, db-helper, ui-datagrid, ui-tree, ui-markup-editor, ui-page, ui-form, ui-admin-urls, ui-bootstrap, ui-client-resources, ui-properties-grid, ui-themes, admin, api-clients, countries, markdown-renderer |
 | `ui-admin-urls` | UI Admin URLs | Type-safe fluent URL builder for constructing admin-screen navigation links using the framework's area/mode/submode/action routing scheme. | `src/classes/UI/AdminURLs/` | `.context/modules/ui/admin-urls/` | ui, ui-tree |
 | `ui-bootstrap` | UI Bootstrap Components | PHP abstractions for Bootstrap v2 UI components — dropdowns, tabs, button groups, popovers, and the BigSelection widget — each exposing a fluent builder API. | `src/classes/UI/Bootstrap/` | `.context/modules/ui/bootstrap/` | ui |
@@ -38,7 +39,7 @@ Total: 27 modules across 1 package.
 
 ## Module Relationships
 
-- **admin** → ui, event-handler, application-sets
+- **admin** → ui, event-handler, application-sets, system-mails
 - **ai** → event-handler, countries
 - **api** → api-parameters, api-cache, api-openapi, api-clients, connectors, event-handler, countries-api, media
 - **api-cache** → api-openapi, api, api-parameters
@@ -54,6 +55,7 @@ Total: 27 modules across 1 package.
 - **event-handler** → ui, ui-form, db-helper, composer, admin, ai, api, countries
 - **markdown-renderer** → ui
 - **media** → api, api-parameters, db-helper
+- **system-mails** → admin
 - **ui** → event-handler, db-helper, ui-datagrid, ui-tree, ui-markup-editor, ui-page, ui-form, ui-admin-urls, ui-bootstrap, ui-client-resources, ui-properties-grid, ui-themes, admin, api-clients, countries, markdown-renderer
 - **ui-admin-urls** → ui, ui-tree
 - **ui-bootstrap** → ui

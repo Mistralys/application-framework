@@ -1,5 +1,34 @@
 # Application Framework Changelog
 
+## v7.9.0 - Working System Mails & Mail Test Screen (Breaking-XS) - **WIP; UNRELEASED**
+
+**System mails, such as the deployment callback's status mails, are now actually sent, and send failures are reported instead of being silently dropped.**
+Previously the system mailer built an empty mail and never sent anything, without any error.
+Sending now fails loudly with a specific error and is logged, so a missing recipient or a broken
+transport no longer goes unnoticed.
+
+- SystemMails: Fixed subject and body never reaching the sent mail.
+- SystemMails: Mails now carry an HTML body and a plain-text alternative.
+- SystemMails: Send failures throw `SystemMailException` (159601 to 159607) and are logged.
+- SystemMails: Added an opt-in plain-text-only mode for callers without an HTML layer.
+- SystemMails: Added restricting a mail to one configured recipient.
+- SystemMails: Sending goes through a transport interface; override `SystemMailer::createTransport()` to replace it.
+- SystemMails: Preformatted content and button URLs are escaped.
+- SystemMails: Error messages are locale-independent English.
+- Mail: Deprecated the unused `Application\Mail\Mailer` class.
+- Deployment: The error mail is built even when the failure occurred before the driver was available.
+- Deployment: Mail failures are also written to the PHP error log.
+- Developer tools: Added the System mail test screen.
+- Config: Added `AppConfig::getSystemEmailRecipients()`.
+- Docs: Added the System Mails module documentation.
+
+### Breaking Changes
+
+- `SystemMail::createMailer()` now returns `PHPMailer` (not nullable) and throws when there are no recipients.
+- `SystemMail::send()` throws `SystemMailException` on failure instead of returning silently.
+- `SystemMail`'s constructor requires the `SystemMailer`; create mails with `SystemMailer::createMail()`.
+- Custom content blocks extending `BaseMailContent` must implement the new abstract `renderPlainText()`.
+
 ## v7.8.1 - CAS Fixed Service URL
 
 **CAS logins now send one fixed service URL, the application root, so only that URL needs registering.**

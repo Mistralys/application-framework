@@ -24,4 +24,9 @@ class MailParagraph extends BaseMailContent
     {
         return $this->content;
     }
+
+    public function renderPlainText() : string
+    {
+        return html_entity_decode(strip_tags($this->content), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+    }
 }

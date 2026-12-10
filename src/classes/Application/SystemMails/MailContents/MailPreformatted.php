@@ -24,4 +24,9 @@ class MailPreformatted extends BaseMailContent
     {
         return $this->content;
     }
+
+    public function renderPlainText() : string
+    {
+        return $this->content;
+    }
 }
