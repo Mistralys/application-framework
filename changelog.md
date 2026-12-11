@@ -1,44 +1,38 @@
 # Application Framework Changelog
 
-## v7.9.0 - Working System Mails & Mail Test Screen (Breaking-XS) - **WIP; UNRELEASED**
+## v7.9.0 - System Mail Overhaul (Breaking-S)
 
-**System mails, such as the deployment callback's status mails, are now actually sent, and send failures are reported instead of being silently dropped.**
-Previously the system mailer built an empty mail and never sent anything, without any error.
-Sending now fails loudly with a specific error and is logged, so a missing recipient or a broken
-transport no longer goes unnoticed.
+**System mails now actually deliver their subject and body, as HTML with a plain-text alternative.**
+Send failures are reported with a dedicated error and written to the log. Mails can be limited to
+one recipient or sent as plain text only, and a new developer screen lets you test them.
 
 - SystemMails: Fixed subject and body never reaching the sent mail.
 - SystemMails: Mails now carry an HTML body and a plain-text alternative.
-- SystemMails: Send failures throw `SystemMailException` (159601 to 159608) and are logged.
+- SystemMails: Send failures throw a dedicated exception (159601 to 159608) and are logged.
 - SystemMails: Added an opt-in plain-text-only mode for callers without an HTML layer.
 - SystemMails: Added restricting a mail to one configured recipient.
-- SystemMails: Sending goes through a transport interface; override `SystemMailer::createTransport()` to replace it.
-- SystemMails: Preformatted content and button URLs are escaped.
-- SystemMails: Error messages are locale-independent English.
-- SystemMails: The subject is collapsed to a single line (control characters and line separators become one space).
-- SystemMails: Added `SystemMail::escapeText()`; removed the unused `SystemMail::getSystemMailer()`.
-- SystemMails: Subject and preheader are plain text and escaped in the HTML layout.
+- SystemMails: Sending goes through a replaceable transport.
+- SystemMails: Subject and preheader are plain text, collapsed to one line and escaped.
+- SystemMails: Preformatted content, button labels and button URLs are escaped.
+- SystemMails: Button URLs must be https, http or mailto, otherwise error 159608 is thrown.
 - SystemMails: Plain-text paragraphs keep their line breaks.
-- SystemMails: Button URLs must be `https`, `http` or `mailto`; anything else throws `SystemMailException` 159608.
-- SystemMails: Button labels are plain text: escaped in the HTML mail and verbatim in the plain-text alternative.
-- SystemMails: Added tests for invalid-UTF-8 subject and preheader, repeated breaks and uppercase tags.
-- Config: `getSystemEmailRecipients()` returns an empty list when the setting is undefined.
-- Mail: Removed the unused `Application\Mail\Mailer` class.
-- Deployment: The error mail is built even when the failure occurred before the driver was available.
+- SystemMails: Error messages are locale-independent English.
+- SystemMails: Added a text escaping helper; removed an unused accessor.
+- Deployment: The error mail is built even if the failure happened before the driver was available.
 - Deployment: Mail failures are also written to the PHP error log.
+- ErrorLog: Fixed error logging failing on traces with invalid UTF-8 call arguments.
+- Config: Added a system email recipients setting, returning an empty list when undefined.
 - Developer tools: Added the System mail test screen.
-- ErrorLog: Exception traces with invalid UTF-8 call arguments no longer make the error logging itself fail.
-- Config: Added `AppConfig::getSystemEmailRecipients()`.
+- Mail: Removed the unused legacy mailer class.
 - Docs: Added the System Mails module documentation.
 
 ### Breaking Changes
 
-- `SystemMail::createMailer()` now returns `PHPMailer` (not nullable) and throws when there are no recipients.
-- `SystemMail::send()` throws `SystemMailException` on failure instead of returning silently.
-- `SystemMail`'s constructor requires the `SystemMailer`; create mails with `SystemMailer::createMail()`.
-- Custom content blocks extending `BaseMailContent` must implement the new abstract `renderPlainText()`.
-- Removed the unused `Application\Mail\Mailer` class.
-- `SystemMail::button()` labels are plain text (no longer HTML), and URLs other than `https`, `http` and `mailto` throw `SystemMailException` (159608).
+System mails must now be created through the system mailer, and sending throws an exception on
+failure instead of returning silently. Creating the underlying mailer also throws when there are no
+recipients. Custom mail content blocks must implement the new plain-text rendering method. Button
+labels are now plain text, and button URLs other than https, http and mailto are rejected. The
+unused legacy mailer class is removed.
 
 ## v7.8.1 - CAS Fixed Service URL
 
