@@ -4,7 +4,7 @@
 
 ## 1. Project Manifest — Start Here!
 
-> **This is a sizable codebase (1,545+ class files).** A single monolithic manifest cannot cover it.
+> **This is a sizable codebase (~1,650 class files).** A single monolithic manifest cannot cover it.
 > Cross-cutting concerns live in the Project Manifest; module-specific architecture is maintained
 > separately in the `/.context/` folder via the CTX Generator tool.
 
@@ -76,7 +76,7 @@ Each module folder typically contains `overview.md`, `architecture-core.md`, `fi
 
 ## 3. Efficiency Rules — Search Smart
 
-This codebase has **1,545+ class files**. Wasteful scanning is expensive. Follow this lookup order:
+This codebase has **~1,650 class files**. Wasteful scanning is expensive. Follow this lookup order:
 
 1. **Finding files?** Check `.context/framework-file-structure.md` or the module's `file-structure.md` FIRST.
 2. **Understanding a module?** Read the module's `.context/` `overview.md` and `architecture-core.md` FIRST.
@@ -111,14 +111,14 @@ This codebase has **1,545+ class files**. Wasteful scanning is expensive. Follow
 | **Type** | Composer library (`mistralys/application_framework`) |
 | **Architecture** | MVC with Collection/Record pattern, AppFactory service locator |
 | **Package Manager** | Composer (classmap autoloading) |
-| **Test Framework** | PHPUnit >= 13.0 (~155 unit test files + 2 integration test files) |
+| **Test Framework** | PHPUnit >= 13.0 (248 unit test files + 2 integration test files) |
 | **Static Analysis** | PHPStan |
 | **Refactoring** | Rector |
 | **Build** | Composer scripts (`composer build`) |
 | **Context Docs** | CTX Generator (included in `composer build`) |
 | **Frontend** | CKEditor 5, Redactor (for rich-text editing) |
-| **Codebase Size** | 1,545+ class files, ~67% namespaced, ~33% legacy naming |
-| **Version** | 7.7.0 |
+| **Codebase Size** | 1,649 class files, ~67% namespaced, ~33% legacy naming |
+| **Version** | 7.9.0 |
 
 ---
 

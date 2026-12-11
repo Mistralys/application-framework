@@ -5,7 +5,9 @@ declare(strict_types=1);
 use Application\SystemMails\MailContents\BaseMailContent;
 use Application\SystemMails\MailContents\MailButton;
 use Application\SystemMails\MailContents\MailParagraph;
-use Application\SystemMails\MailContents\MailPreformatted;use Application\SystemMails\MailContents\MailSeparator;use Application\SystemMails\SystemMail;
+use Application\SystemMails\MailContents\MailPreformatted;
+use Application\SystemMails\MailContents\MailSeparator;
+use Application\SystemMails\SystemMail;
 use AppUtils\OutputBuffering;
 use Mistralys\AppFramework\AppFramework;
 
@@ -17,7 +19,7 @@ class template_default_system_mail_html_email extends UI_Page_Template_Custom
     public const TEMPLATE_ID = 'system-mail/html-email';
     public const VAR_EMAIL_INSTANCE = 'mail';
 
-private SystemMail $mail;
+    private SystemMail $mail;
     private AppFramework $framework;
 
     protected function preRender(): void
@@ -33,7 +35,7 @@ private SystemMail $mail;
 <head>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
-    <title><?php echo $this->mail->getSubject() ?></title>
+    <title><?php echo SystemMail::escapeText($this->mail->getSubject()) ?></title>
     <style media="all" type="text/css">
         @media all {
             .btn-primary table td:hover {
@@ -96,7 +98,7 @@ private SystemMail $mail;
                 <?php
                 $preheader = $this->mail->getPreheaderText();
                 if(!empty($preheader)) {
-                    ?><span class="preheader" style="color: transparent; display: none; height: 0; max-height: 0; max-width: 0; opacity: 0; overflow: hidden; mso-hide: all; visibility: hidden; width: 0;"><?php echo $preheader ?></span><?php
+                    ?><span class="preheader" style="color: transparent; display: none; height: 0; max-height: 0; max-width: 0; opacity: 0; overflow: hidden; mso-hide: all; visibility: hidden; width: 0;"><?php echo SystemMail::escapeText($preheader) ?></span><?php
                 }
                 ?>
                 <table role="presentation" border="0" cellpadding="0" cellspacing="0" class="main" style="border-collapse: separate; mso-table-lspace: 0pt; mso-table-rspace: 0pt; background: #ffffff; border: 1px solid #eaebed; border-radius: 16px; width: 100%;" width="100%">
@@ -154,7 +156,7 @@ private SystemMail $mail;
         }
 
         if($content instanceof MailSeparator) {
-            return $this->renderSeparator($content);
+            return $this->renderSeparator();
         }
 
         return '';
@@ -180,7 +182,7 @@ private SystemMail $mail;
                     <table role="presentation" border="0" cellpadding="0" cellspacing="0" style="border-collapse: separate; mso-table-lspace: 0pt; mso-table-rspace: 0pt; width: auto;">
                         <tbody>
                         <tr>
-                            <td style="font-family: Helvetica, sans-serif; font-size: 16px; vertical-align: top; border-radius: 4px; text-align: center; background-color: #0867ec;" valign="top" align="center" bgcolor="#0867ec"> <a href="<?php echo $content->getURL() ?>" target="_blank" style="border: solid 2px #0867ec; border-radius: 4px; box-sizing: border-box; cursor: pointer; display: inline-block; font-size: 16px; font-weight: bold; margin: 0; padding: 12px 24px; text-decoration: none; text-transform: capitalize; background-color: #0867ec; border-color: #0867ec; color: #ffffff;"><?php echo $content->getLabel() ?></a> </td>
+                            <td style="font-family: Helvetica, sans-serif; font-size: 16px; vertical-align: top; border-radius: 4px; text-align: center; background-color: #0867ec;" valign="top" align="center" bgcolor="#0867ec"> <a href="<?php echo SystemMail::escapeText($content->getURL()) ?>" target="_blank" style="border: solid 2px #0867ec; border-radius: 4px; box-sizing: border-box; cursor: pointer; display: inline-block; font-size: 16px; font-weight: bold; margin: 0; padding: 12px 24px; text-decoration: none; text-transform: capitalize; background-color: #0867ec; border-color: #0867ec; color: #ffffff;"><?php echo SystemMail::escapeText($content->getLabel()) ?></a> </td>
                         </tr>
                         </tbody>
                     </table>
@@ -195,11 +197,11 @@ private SystemMail $mail;
     private function renderPreformatted(MailPreformatted $content) : string
     {
         OutputBuffering::start();
-        ?><pre><?php echo $content->getContent() ?></pre><?php
+        ?><pre><?php echo SystemMail::escapeText($content->getContent()) ?></pre><?php
         return OutputBuffering::get();
     }
 
-    private function renderSeparator(MailSeparator $content) : string
+    private function renderSeparator() : string
     {
         return '<hr/>';
     }

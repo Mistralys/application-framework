@@ -375,7 +375,9 @@ Located in `tests/AppFrameworkTestClasses/Stubs/`:
 | `StringableStub` | Stringable stub |
 | `ValidatableStub` | Validatable stub |
 
-Additional stubs exist in subdirectories: `Stubs/Admin/`, `Stubs/DBHelper/`, `Stubs/Revisionables/`, `Stubs/Session/`, `Stubs/UI/`.
+Additional stubs exist in subdirectories: `Stubs/Admin/`, `Stubs/DBHelper/`, `Stubs/Revisionables/`, `Stubs/Session/`, `Stubs/SystemMails/`, `Stubs/UI/`.
+
+`Stubs/SystemMails/` holds the system mail test doubles: `TestSystemMailer` (a named `SystemMailer` subclass taking a transport and optional recipient list, so tests never touch the `AppFactory::createSystemMailer()` instance), `CapturingMailTransport`, `FailingMailTransport`, `HTMLFailureSystemMail` and `NoLocaleScope` (clears and restores the localization state around a callback, for code that must run before localization is initialized). Sending tests use a directly instantiated `TestSystemMailer`, never the shared factory instance. They are named classes, not anonymous ones, because `Application_Traits_Loggable` caches state per instance.
 
 ---
 

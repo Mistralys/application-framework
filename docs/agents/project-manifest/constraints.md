@@ -500,6 +500,21 @@ format's thumbnail is ever rendered to a different type than its source.
 
 ---
 
+## System Mails
+
+Rules for `Application\SystemMails` (see its `README.md`):
+
+- Send through `AppFactory::createSystemMailer()` and `SystemMailer::createMail()`; never instantiate `SystemMail` directly in application code.
+- `send()` throws `SystemMailException` (codes 159601 to 159608). Callers that must not fail wrap it and log it.
+- No silent returns: every failure throws and is logged.
+- Button URLs are limited to `https`, `http` and `mailto` (`MailButton::ALLOWED_URL_SCHEMES`); anything else throws 159608. Button labels are plain text.
+- No `mail()` fallback in framework code. Boot-failure fallbacks belong to the application's dispatcher.
+- No automatic format fallback. A caller without an HTML layer opts into `setPlainTextOnly()`; HTML rendering failures throw 159607.
+- No `t()` on the build, send and failure path (mail, content blocks' plain text, transports, `SystemMailException` messages, the deploy-callback mail builder). It must work before `initLocalization()`.
+- Tests never change the shared mailer from `AppFactory`. They instantiate a `SystemMailer` subclass that overrides `createTransport()`.
+
+---
+
 ## Cache Locations for Generated Artefacts
 
 A cache location whose artefact is required at runtime — e.g. a committed, git-tracked
