@@ -79,4 +79,17 @@ final class TestMailSenderTest extends ApplicationTestCase
         $this->assertStringContainsString('&lt;script&gt;alert(1)&lt;/script&gt;', $body);
         $this->assertStringNotContainsString('<script>alert(1)</script>', $body);
     }
+
+    public function test_invalidScreenURLReturnsFailure() : void
+    {
+        $transport = new CapturingMailTransport();
+        $mailer = new TestSystemMailer($transport, array('one@example.com'));
+
+        $result = (new TestMailSender($mailer))->send('one@example.com', '', 'Tester', 'javascript:alert(1)');
+
+        $this->assertFalse($result->isSuccess());
+        $this->assertNotNull($result->getException());
+        $this->assertSame(SystemMailException::ERROR_INVALID_BUTTON_URL, $result->getException()->getCode());
+        $this->assertSame(0, $transport->getSendCount());
+    }
 }

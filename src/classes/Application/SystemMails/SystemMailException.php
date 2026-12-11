@@ -22,4 +22,6 @@ class SystemMailException extends Application_Exception
     public const int ERROR_INVALID_ADDRESS = 159606;
     /** Rendering the HTML body of the mail failed. */
     public const int ERROR_HTML_RENDERING_FAILED = 159607;
+    /** A mail button URL is not an allowed https, http or mailto URL. */
+    public const int ERROR_INVALID_BUTTON_URL = 159608;
 }

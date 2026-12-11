@@ -49,6 +49,19 @@ final class PlainTextRenderingTest extends TestCase
     {
         $button = new MailButton('Click <b>me</b>', 'https://example.com/?a=1&b=2');
 
-        $this->assertSame('Click me: https://example.com/?a=1&b=2', $button->renderPlainText());
+        $this->assertSame('Click <b>me</b>: https://example.com/?a=1&b=2', $button->renderPlainText());
+    }
+
+    public function test_paragraphCollapsesThreeOrMoreBreaks() : void
+    {
+        $this->assertSame("A\n\nB", (new MailParagraph('A<br><br><br><br>B'))->renderPlainText());
+        $this->assertSame("A\n\nB", (new MailParagraph('<p>A</p><p></p><p>B</p>'))->renderPlainText());
+    }
+
+    public function test_paragraphUppercaseTags() : void
+    {
+        $this->assertSame("A\nB", (new MailParagraph('A<BR>B'))->renderPlainText());
+        $this->assertSame("A\nB", (new MailParagraph('A<BR/>B'))->renderPlainText());
+        $this->assertSame("A\n\nB", (new MailParagraph('<P>A</P><P>B</P>'))->renderPlainText());
     }
 }

@@ -9,7 +9,7 @@ transport no longer goes unnoticed.
 
 - SystemMails: Fixed subject and body never reaching the sent mail.
 - SystemMails: Mails now carry an HTML body and a plain-text alternative.
-- SystemMails: Send failures throw `SystemMailException` (159601 to 159607) and are logged.
+- SystemMails: Send failures throw `SystemMailException` (159601 to 159608) and are logged.
 - SystemMails: Added an opt-in plain-text-only mode for callers without an HTML layer.
 - SystemMails: Added restricting a mail to one configured recipient.
 - SystemMails: Sending goes through a transport interface; override `SystemMailer::createTransport()` to replace it.
@@ -19,11 +19,15 @@ transport no longer goes unnoticed.
 - SystemMails: Added `SystemMail::escapeText()`; removed the unused `SystemMail::getSystemMailer()`.
 - SystemMails: Subject and preheader are plain text and escaped in the HTML layout.
 - SystemMails: Plain-text paragraphs keep their line breaks.
+- SystemMails: Button URLs must be `https`, `http` or `mailto`; anything else throws `SystemMailException` 159608.
+- SystemMails: Button labels are plain text: escaped in the HTML mail and verbatim in the plain-text alternative.
+- SystemMails: Added tests for invalid-UTF-8 subject and preheader, repeated breaks and uppercase tags.
 - Config: `getSystemEmailRecipients()` returns an empty list when the setting is undefined.
 - Mail: Removed the unused `Application\Mail\Mailer` class.
 - Deployment: The error mail is built even when the failure occurred before the driver was available.
 - Deployment: Mail failures are also written to the PHP error log.
 - Developer tools: Added the System mail test screen.
+- ErrorLog: Exception traces with invalid UTF-8 call arguments no longer make the error logging itself fail.
 - Config: Added `AppConfig::getSystemEmailRecipients()`.
 - Docs: Added the System Mails module documentation.
 
@@ -34,6 +38,7 @@ transport no longer goes unnoticed.
 - `SystemMail`'s constructor requires the `SystemMailer`; create mails with `SystemMailer::createMail()`.
 - Custom content blocks extending `BaseMailContent` must implement the new abstract `renderPlainText()`.
 - Removed the unused `Application\Mail\Mailer` class.
+- `SystemMail::button()` labels are plain text (no longer HTML), and URLs other than `https`, `http` and `mailto` throw `SystemMailException` (159608).
 
 ## v7.8.1 - CAS Fixed Service URL
 

@@ -400,7 +400,30 @@ class Application_ErrorLog
     {
         $path = $this->getLogFilePath($logID.'.'.self::LOG_TRACE_EXTENSION);
 
-        FileHelper::saveAsJSON($info->serialize(), $path);
+        // Call arguments can hold invalid UTF-8, which cannot be JSON-encoded:
+        // logging must never throw and mask the original exception.
+        FileHelper::saveAsJSON(self::scrubInvalidUTF8($info->serialize()), $path);
+    }
+
+    /**
+     * Replaces invalid UTF-8 byte sequences in all strings of the
+     * array, recursively, so it can be encoded as JSON.
+     *
+     * @param array<int|string,mixed> $data
+     * @return array<int|string,mixed>
+     */
+    private static function scrubInvalidUTF8(array $data) : array
+    {
+        foreach($data as $key => $value)
+        {
+            if(is_array($value)) {
+                $data[$key] = self::scrubInvalidUTF8($value);
+            } else if(is_string($value)) {
+                $data[$key] = mb_scrub($value, 'UTF-8');
+            }
+        }
+
+        return $data;
     }
     
     private function logData(string $type, array $data, bool $writeLog=true, string $logID='') : string

@@ -5,7 +5,7 @@
 moduleMetaData:
   id: "system-mails"
   label: "System Mails"
-  description: "Framework system emails such as the deployment callback's status mails: building a mail from subject and content blocks (HTML body plus plain-text alternative), sending it through a replaceable transport, and reporting every failure as a logged SystemMailException (codes 159601 to 159607). Locale-independent so it works before localization is initialized. Includes the System mail test screen in the Developer tools."
+  description: "Framework system emails such as the deployment callback's status mails: building a mail from subject and content blocks (HTML body plus plain-text alternative), sending it through a replaceable transport, and reporting every failure as a logged SystemMailException (codes 159601 to 159608). Locale-independent so it works before localization is initialized. Includes the System mail test screen in the Developer tools."
   keywords:
     - SystemMailer (obtained via AppFactory::createSystemMailer(); owns sender, configured recipients and the transport; createTransport() is the override point)
     - SystemMail (builds one PHPMailer from subject and content blocks; send() throws on failure; setPlainTextOnly(), limitToRecipient(), escapeText())
@@ -15,7 +15,7 @@ moduleMetaData:
     - TestMailSender (sends a diagnostic test mail and returns a TestMailResult instead of throwing)
     - SystemMailTestDevMode (the "System mail test" Developer tools screen, devel.system-mail-test)
     - APP_RECIPIENTS_DEV (comma-separated system mail recipients, all environments; read via AppConfig::getSystemEmailRecipients())
-    - SystemMailException (error codes 159601 to 159607)
+    - SystemMailException (error codes 159601 to 159608)
   relatedModules:
     - "admin"
 

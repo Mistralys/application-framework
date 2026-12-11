@@ -181,13 +181,16 @@ class SystemMail implements Application_Interfaces_Loggable
     }
 
     /**
-     * Adds a button. The label is HTML by contract (not escaped);
-     * the URL is escaped when rendered.
+     * Adds a button. The label is plain text (escaped when rendered
+     * in the HTML mail, used verbatim in the plain text alternative).
+     * The URL must be an https, http or mailto URL, see
+     * {@see MailButton::isAllowedURL()}; it is escaped when rendered.
      *
-     * @param string|number|StringableInterface $label
+     * @param string|number|StringableInterface $label Plain text.
      * @param string $url
      * @return self
      * @throws UI_Exception
+     * @throws SystemMailException {@see SystemMailException::ERROR_INVALID_BUTTON_URL} if the URL is not allowed.
      */
     public function button($label, string $url) : self
     {

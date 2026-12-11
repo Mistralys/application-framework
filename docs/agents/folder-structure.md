@@ -119,7 +119,7 @@
 - `SourceFolders`: Registry classes for folders from which classes can be loaded dynamically.
 - `StateHandler`: Record state handling classes (draft, finalized, inactive...).
 - `Stubs`: General-purpose stub classes, mainly used for static code analysis.
-- `SystemMails`: Classes that handle known framework system emails. `SystemMailer` owns sender, configured recipients and the transport; `SystemMail` builds one PHPMailer and throws `SystemMailException` (codes 159601-159607) on any failure.
+- `SystemMails`: Classes that handle known framework system emails. `SystemMailer` owns sender, configured recipients and the transport; `SystemMail` builds one PHPMailer and throws `SystemMailException` (codes 159601-159608) on any failure.
   - `Transport`: Delivery seam. `SystemMailTransportInterface` (label, diagnostics, `send(PHPMailer)`; locale-independent) with the default `MailFunctionTransport` using PHP `mail()`.
   - `Diagnostics`: `TestMailSender` sends a diagnostic test mail to one configured recipient and returns a `TestMailResult` value object (success flag, recipient, transport label, send time, `SystemMailException` on failure) instead of throwing, so a screen can show the full failure detail.
   - `Admin`: Module-local Developer tools screen, following the DeepL helper pattern. `SystemMailTestDevMode` (`devel.system-mail-test`, listed under "Tools") shows sender, recipients and transport diagnostics and sends a test mail to one configured recipient via `TestMailSender`, rendering the result in place. `SystemMailScreenRights::SCREEN_TEST_MAIL` is the developer right; `SystemMailAdminURLs` is reached through `SystemMailer::adminURL()`.

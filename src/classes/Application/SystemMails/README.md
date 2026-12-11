@@ -46,7 +46,7 @@ invalid UTF-8 bytes with U+FFFD.
 | Paragraph | `para()` | Text is HTML (not escaped) | Tags stripped; `<br>` becomes a newline and `</p>` a blank line |
 | Preformatted | `preformatted()` | Escaped | Verbatim |
 | Separator | `separator()` | Horizontal rule | Separator line |
-| Button | `button($label, $url)` | Label is HTML; URL is escaped | `Label: URL` |
+| Button | `button($label, $url)` | Label is plain text and escaped; URL must be `https`, `http` or `mailto` (no relative URLs, whitespace or control characters) and is escaped. `button()` throws 159608 otherwise | `Label: URL` |
 
 Custom blocks extend `BaseMailContent` and must implement both `renderHTML()`
 and `renderPlainText()`.
@@ -70,6 +70,7 @@ call and log the exception.
 | 159605 | `ERROR_RECIPIENT_NOT_CONFIGURED` | `limitToRecipient()` got an address that is not configured. |
 | 159606 | `ERROR_INVALID_ADDRESS` | A sender or recipient address is invalid. |
 | 159607 | `ERROR_HTML_RENDERING_FAILED` | Rendering the HTML body failed; the original error is the previous one. |
+| 159608 | `ERROR_INVALID_BUTTON_URL` | A button URL is not an allowed `https`, `http` or `mailto` URL. |
 
 ## Plain-text-only mode
 

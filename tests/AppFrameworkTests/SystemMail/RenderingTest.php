@@ -103,6 +103,36 @@ final class RenderingTest extends ApplicationTestCase
         $this->assertStringContainsString('href="https://example.com/?a=1&amp;b=&quot;2&quot;"', $html);
     }
 
+    public function test_buttonLabelIsEscaped() : void
+    {
+        $mail = $this->mailer->createMail();
+        $mail->button('A <b>&"x"', 'https://example.com');
+
+        $html = $mail->renderHTML();
+        $this->assertStringContainsString('A &lt;b&gt;&amp;&quot;x&quot;', $html);
+        $this->assertStringNotContainsString('A <b>', $html);
+    }
+
+    public function test_subjectInvalidUTF8IsSubstituted() : void
+    {
+        $mail = $this->mailer->createMail();
+        $mail->setSubject("Bad \xC3\x28 subject");
+
+        $html = $mail->renderHTML();
+        $this->assertMatchesRegularExpression('/<title>[^<]*\x{FFFD}[^<]*<\/title>/u', $html);
+        $this->assertStringNotContainsString("\xC3\x28", $html);
+    }
+
+    public function test_preheaderInvalidUTF8IsSubstituted() : void
+    {
+        $mail = $this->mailer->createMail();
+        $mail->setPreheaderText("Pre \xC3\x28 header");
+
+        $html = $mail->renderHTML();
+        $this->assertStringContainsString("Pre \u{FFFD}( header", $html);
+        $this->assertStringNotContainsString("\xC3\x28", $html);
+    }
+
     public function test_recipientsNotEmpty() : void
     {
         $mail = $this->mailer->createMail();
