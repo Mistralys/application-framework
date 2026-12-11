@@ -8,6 +8,8 @@ For detailed examples and patterns, refer to the [agent documentation](/docs/age
 ## PHP Version & Language Features
 
 - **Minimum PHP version:** 8.4+ (`"php": "^8.4"` in `composer.json`).
+- **Production PHP version:** The cluster runs PHP 8.4.28 (as of 2026-12-11). `config.platform.php` in `composer.json` is pinned to this version; `roave/security-advisories` conflicts with anything older, so raise the pin together with the cluster.
+- **Repository definitions in consumers:** Composer ignores the `repositories` of dependencies. Whenever the `repositories` in the framework's `composer.json` change (inline packages, VCS entries), consumers must replicate them. `Application\Composer\RepositorySync` detects the drift in the consumer's build and `composer sync-framework-repositories` fixes it; see the Composer module README. Record such changes in the changelog under "Consumer Action Required".
 - **Strict typing is the standard.** All new files must use `declare(strict_types=1);`.
 - **No PHP enums.** Native PHP `enum` declarations are **prohibited**. They have caused hard-to-debug class autoloading failures on the live server. Enum-like patterns must instead be implemented via class constants and dedicated type classes.
 - **No `readonly` properties.** Prefer conventional private/protected properties with getter methods.
