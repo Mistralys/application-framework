@@ -269,6 +269,13 @@ To enable CAS mode:
 > `test-cas-config.php` is gitignored alongside the other generated config
 > files — it must never be committed.
 
+**CAS service URL:** The CAS auth type sends one fixed service URL to the CAS
+server: the application root (`rtrim(APP_URL, '/') . '/'`, see
+`getServiceURL()`). Register exactly this URL with the CAS server for each
+environment, not a pattern. It must point to a dispatcher that authenticates;
+apps whose root dispatcher does not can override `getServiceURL()`. After
+login, users are returned to the page they originally requested.
+
 ### CLI Utility Library
 
 `tools/include/cli-utilities.php` is the shared helper library included by
@@ -444,6 +451,7 @@ _SOURCE: Framework Documentation_
             ├── context-documentation.md
             ├── module-glossary.md
             ├── modules-overview.md
+            ├── session-authentication.md
             ├── testing.md
         └── readme.md
         └── references/
@@ -897,7 +905,7 @@ $jsonFile->putData($data);
 - `AppFactory`: Support classes for the `AppFactory` class.
 - `AppSets`: Enabled features system. Management classes for selecting which features of the application to enable for this installation.
 - `AppSettings`: Management classes for application settings stored in the DB.
-- `Bootstrap`: Bootstrapper system and entry classes for the application's render / process modes.
+- `Bootstrap`: Bootstrapper system and entry classes for the application's render / process modes. `Screen/DeployCallbackBootstrap` sends a status mail after a deployment, built by `Screen/DeployCallbackMailBuilder` (English-only, no `t()`, usable without an initialized driver or selected locale); it falls back to a plain-text-only mail when the driver is not initialized. A failed mail is logged to the bootstrap log, the framework error log and PHP's `error_log()`, and never changes the HTTP status, which reflects only the deployment result.
 - `CacheControl`: Cache storage handling system.
 - `Changelog`: Changelog management classes.
 - `Collection`: Interfaces and base classes for the record collection system.
@@ -965,7 +973,10 @@ $jsonFile->putData($data);
 - `SourceFolders`: Registry classes for folders from which classes can be loaded dynamically.
 - `StateHandler`: Record state handling classes (draft, finalized, inactive...).
 - `Stubs`: General-purpose stub classes, mainly used for static code analysis.
-- `SystemMails`: Classes that handle known framework system emails.
+- `SystemMails`: Classes that handle known framework system emails. `SystemMailer` owns sender, configured recipients and the transport; `SystemMail` builds one PHPMailer and throws `SystemMailException` (codes 159601-159608) on any failure.
+  - `Transport`: Delivery seam. `SystemMailTransportInterface` (label, diagnostics, `send(PHPMailer)`; locale-independent) with the default `MailFunctionTransport` using PHP `mail()`.
+  - `Diagnostics`: `TestMailSender` sends a diagnostic test mail to one configured recipient and returns a `TestMailResult` value object (success flag, recipient, transport label, send time, `SystemMailException` on failure) instead of throwing, so a screen can show the full failure detail.
+  - `Admin`: Module-local Developer tools screen, following the DeepL helper pattern. `SystemMailTestDevMode` (`devel.system-mail-test`, listed under "Tools") shows sender, recipients and transport diagnostics and sends a test mail to one configured recipient via `TestMailSender`, rendering the result in place. `SystemMailScreenRights::SCREEN_TEST_MAIL` is the developer right; `SystemMailAdminURLs` is reached through `SystemMailer::adminURL()`.
 - `Tags`: The tagging system. Management and collection classes and scaffolding for tag handling.
 - `TimeTracker`: The time tracking module for people to store time worked on projects.
 - `Traits`: General-purpose traits.
@@ -1070,6 +1081,7 @@ Canonical "Source of Truth" for AI agent sessions working with the Application F
 | **Context Documentation** | [context-documentation.md](context-documentation.md) | How codebase knowledge is structured: the two-tier manifest + CTX module docs strategy, `.context/` folder layout, and agent orientation guide. **Read this first.** |
 | **Constraints & Conventions** | [constraints.md](constraints.md) | Coding rules, naming conventions, architectural patterns, and non-obvious gotchas. |
 | **Testing** | [testing.md](testing.md) | Test infrastructure, suites, base classes, configuration, and execution commands. |
+| **Session & Authentication** | [session-authentication.md](session-authentication.md) | Authentication flow, return-URI capture, and CAS/SSO specifics (fixed service URL, ticket detection). |
 | **Modules Overview** | [modules-overview.md](modules-overview.md) | Auto-generated overview of all modules in the codebase. Lists module IDs, labels, descriptions, source paths, CTX doc paths, and inter-module relationships. Regenerate with `composer build-dev`. |
 | **Module Keyword Glossary** | [module-glossary.md](module-glossary.md) | Auto-generated keyword-to-module lookup for opaque domain terms. Regenerate with `composer build-dev`. |
 
@@ -1579,6 +1591,21 @@ format's thumbnail is ever rendered to a different type than its source.
 
 ---
 
+## System Mails
+
+Rules for `Application\SystemMails` (see its `README.md`):
+
+- Send through `AppFactory::createSystemMailer()` and `SystemMailer::createMail()`; never instantiate `SystemMail` directly in application code.
+- `send()` throws `SystemMailException` (codes 159601 to 159608). Callers that must not fail wrap it and log it.
+- No silent returns: every failure throws and is logged.
+- Button URLs are limited to `https`, `http` and `mailto` (`MailButton::ALLOWED_URL_SCHEMES`); anything else throws 159608. Button labels are plain text.
+- No `mail()` fallback in framework code. Boot-failure fallbacks belong to the application's dispatcher.
+- No automatic format fallback. A caller without an HTML layer opts into `setPlainTextOnly()`; HTML rendering failures throw 159607.
+- No `t()` on the build, send and failure path (mail, content blocks' plain text, transports, `SystemMailException` messages, the deploy-callback mail builder). It must work before `initLocalization()`.
+- Tests never change the shared mailer from `AppFactory`. They instantiate a `SystemMailer` subclass that overrides `createTransport()`.
+
+---
+
 ## Cache Locations for Generated Artefacts
 
 A cache location whose artefact is required at runtime — e.g. a committed, git-tracked
@@ -1850,7 +1877,7 @@ Each `module-context.yaml` declares the sources (files, trees, classes) that the
 
 ```md
 > **Auto-generated** — do not edit. Regenerated by `composer build-dev`.
-> Generated: 2026-11-20T14:22:24Z
+> Generated: 2026-12-11T10:05:38Z
 
 # Keyword Glossary
 
@@ -1873,6 +1900,7 @@ Each `module-context.yaml` declares the sources (files, trees, classes) that the
 | APIInfo | OpenAPI schema for the api metadata sub-object in every JSON response | api-openapi |
 | APIKeyMethodInterface | opt-in interface that makes an API method require bearer token authentication | api-clients |
 | APIResponseCacheLocation | CacheControl integration; exposes the API response cache to the admin cache management UI; registered automatically via RegisterAPIResponseCacheListener | api-cache |
+| APP_RECIPIENTS_DEV | comma-separated system mail recipients, all environments; read via AppConfig::getSystemEmailRecipients() | system-mails |
 | AppAPIConnector | HTTP client for consuming another framework application's API remotely | api |
 | AppCountriesAPITrait | mix-in for API methods that need multiple country parameters | countries-api |
 | AppCountriesParamInterface | plural interface declaring getCountries() | countries-api |
@@ -1888,6 +1916,7 @@ Each `module-context.yaml` declares the sources (files, trees, classes) that the
 | Application_Media_Document | abstract per-document class — file paths, setSourceFile(), isContentValid() | media |
 | Area | top-level admin section grouping related modes | admin |
 | Base64FileParameter | file content as a base64-encoded string, with optional data URI prefix, decoded size checked against a configurable limit before decoding | api-parameters |
+| BaseMailContent | content block base class; renderHTML() and renderPlainText() | system-mails |
 | BigSelection widget | scrollable multi-item selector component built on Bootstrap v2 | ui-bootstrap |
 | ButtonBar | persistent country selection widget storing user choice in user settings | countries |
 | Cache strategy | pluggable caching policy per tool — fixed-duration or uncached | ai |
@@ -1946,6 +1975,7 @@ Each `module-context.yaml` declares the sources (files, trees, classes) that the
 | list builder | pluggable data source implementation that populates a DataGrid | ui-datagrid |
 | load key | deduplication token ensuring each JS/CSS asset is injected once per page | ui-client-resources |
 | LocaleCode | parses locale strings like de_DE into language and country components | countries |
+| MailFunctionTransport | default transport using PHP mail() | system-mails |
 | ManualOnlyStrategy | built-in strategy with STRATEGY_ID=ManualOnly; cached file never expires automatically; invalidation is triggered only via invalidateCache or APICacheManager::clearAll | api-cache |
 | MarkdownRenderer | converts Markdown to styled HTML with CommonMark and custom tags | markdown-renderer |
 | MCP server | Model Context Protocol server exposing tools over stdio transport | ai |
@@ -1988,6 +2018,12 @@ Each `module-context.yaml` declares the sources (files, trees, classes) that the
 | Skeleton | base class defining the full rendering lifecycle for every admin screen | admin |
 | StatementBuilder | fluent SQL SELECT/INSERT/UPDATE/DELETE query builder | db-helper |
 | Submode | secondary screen within a mode | admin |
+| SystemMail | builds one PHPMailer from subject and content blocks; send() throws on failure; setPlainTextOnly(), limitToRecipient(), escapeText() | system-mails |
+| SystemMailer | obtained via AppFactory::createSystemMailer(); owns sender, configured recipients and the transport; createTransport() is the override point | system-mails |
+| SystemMailException | error codes 159601 to 159608 | system-mails |
+| SystemMailTestDevMode | the "System mail test" Developer tools screen, devel.system-mail-test | system-mails |
+| SystemMailTransportInterface | delivery seam with label, diagnostics and send(PHPMailer) | system-mails |
+| TestMailSender | sends a diagnostic test mail and returns a TestMailResult instead of throwing | system-mails |
 | theme override | mechanism for transparently replacing framework templates at the application level | ui-themes |
 | Tool container | orchestrator that boots the environment, checks cache, runs a tool, stores the result | ai |
 | Tree widget | hierarchical navigation component with nestable nodes supporting icons and action buttons | ui-tree |
@@ -2008,15 +2044,15 @@ Each `module-context.yaml` declares the sources (files, trees, classes) that the
 ```md
 # Modules Overview
 
-> Auto-generated on 2026-11-20 15:22:24. Do not edit manually.
+> Auto-generated on 2026-12-11 11:05:38. Do not edit manually.
 
-Total: 27 modules across 1 package.
+Total: 28 modules across 1 package.
 
 ## mistralys/application_framework
 
 | ID | Label | Description | Source Path | Context Docs | Related Modules |
 |----|-------|-------------|-------------|--------------|-----------------|
-| `admin` | Administration Screens | Hierarchical administration screen system providing the Area → Mode → Submode → Action screen lifecycle, rendering pipeline, rights, locking, and navigation. | `src/classes/Application/Admin/` | `.context/modules/admin/` | ui, event-handler, application-sets |
+| `admin` | Administration Screens | Hierarchical administration screen system providing the Area → Mode → Submode → Action screen lifecycle, rendering pipeline, rights, locking, and navigation. | `src/classes/Application/Admin/` | `.context/modules/admin/` | ui, event-handler, application-sets, system-mails |
 | `ai` | AI Tools | Infrastructure for exposing application logic as cacheable AI tools and serving them via an MCP server over stdio. | `src/classes/Application/AI/` | `.context/modules/ai/` | event-handler, countries |
 | `api` | API | Central API subsystem providing request dispatching, method registration, versioning, response envelope construction, documentation, and remote API consumption. The APIManager singleton processes requests by resolving method names via APIMethodIndex, instantiating method classes extending BaseAPIMethod, and delegating the full lifecycle (parameter validation, execution, response). Methods declare group affiliation (APIGroupInterface), version support (VersionedAPIInterface/VersionedAPITrait with per-version response classes), and response format via mix-in traits (JSONResponseInterface, JSONRequestInterface, DryRunAPIInterface). AppAPIConnector provides an HTTP client for consuming other framework applications' APIs remotely. | `src/classes/Application/API/` | `.context/modules/api/` | api-parameters, api-cache, api-openapi, api-clients, connectors, event-handler, countries-api, media |
 | `api-cache` | API Cache | File-based response caching for API methods. Provides a two-tier interface/trait composition pattern: (1) CacheableAPIMethodInterface + CacheableAPIMethodTrait for stateless, non-user-scoped methods; (2) UserScopedCacheInterface + UserScopedCacheTrait for user-specific methods that require per-user cache isolation — the trait automatically injects _userScope into the cache key using the array union operator so a user identifier can never be silently omitted or overwritten. Covers the full caching pipeline: strategy abstraction (APICacheStrategyInterface, FixedDurationStrategy, ManualOnlyStrategy with STRATEGY_ID PascalCase constants), file system management (APICacheManager: storage layout, method-level invalidation with path-traversal guard via APICacheException, cache size reporting), deterministic cache key generation via MD5 hash of method name + version + json_encode of sorted key parameters, read/write/invalidate operations (CacheableAPIMethodTrait: readFromCache returns null on miss, expired entry, or corrupt file — corrupt files are automatically deleted; writeToCache auto-creates parent dirs via JSONFile::putData; invalidateCache delegates to APICacheManager::invalidateMethod), error handling (APICacheException with ERROR_EMPTY_USER_CACHE_IDENTIFIER, ERROR_INVALID_METHOD_NAME, ERROR_CACHE_FILE_CORRUPT constants), and CacheControl admin UI integration (APIResponseCacheLocation). | `src/classes/Application/API/Cache/` | `.context/modules/api-cache/` | api-openapi, api, api-parameters |
@@ -2032,6 +2068,7 @@ Total: 27 modules across 1 package.
 | `event-handler` | Event Handling | Comprehensive event handling system supporting global events, instance-scoped Eventable objects, and offline just-in-time event listeners. | `src/classes/Application/EventHandler/` | `.context/modules/event-handler/` | ui, ui-form, db-helper, composer, admin, ai, api, countries |
 | `markdown-renderer` | Markdown Renderer | Converts Markdown text to styled HTML using CommonMark with GFM extensions, extended with custom tags for media library images and API documentation links. | `src/classes/Application/MarkdownRenderer/` | `.context/modules/markdown-renderer/` | ui |
 | `media` | Media | Media document management for the Application Framework: storing, serving and validating uploaded files (images, PDFs and other registered document types), with database metadata (name, type, extension, size, description, keywords) and physical file storage kept in sync. Covers the legacy Application_Media/Application_Media_Document domain classes, the namespaced Collection/Record layer, the Writer/ write path (MediaFileContent, MediaFileValidator, MediaDocumentWriter, MediaWriterException), and the five-method Media Document API (Add/Get/GetList/Update/Delete), built from composable interface+trait pieces following the API Lego Rule. | `src/classes/Application/Media/` | `.context/modules/media/` | api, api-parameters, db-helper |
+| `system-mails` | System Mails | Framework system emails such as the deployment callback's status mails: building a mail from subject and content blocks (HTML body plus plain-text alternative), sending it through a replaceable transport, and reporting every failure as a logged SystemMailException (codes 159601 to 159608). Locale-independent so it works before localization is initialized. Includes the System mail test screen in the Developer tools. | `src/classes/Application/SystemMails/` | `.context/modules/system-mails/` | admin |
 | `ui` | User Interface | Central rendering layer of the framework: the UI singleton, Bootstrap component abstractions, page composition, client-side resource management, and the PHP-based theming engine. | `src/classes/UI/` | `.context/modules/ui/` | event-handler, db-helper, ui-datagrid, ui-tree, ui-markup-editor, ui-page, ui-form, ui-admin-urls, ui-bootstrap, ui-client-resources, ui-properties-grid, ui-themes, admin, api-clients, countries, markdown-renderer |
 | `ui-admin-urls` | UI Admin URLs | Type-safe fluent URL builder for constructing admin-screen navigation links using the framework's area/mode/submode/action routing scheme. | `src/classes/UI/AdminURLs/` | `.context/modules/ui/admin-urls/` | ui, ui-tree |
 | `ui-bootstrap` | UI Bootstrap Components | PHP abstractions for Bootstrap v2 UI components — dropdowns, tabs, button groups, popovers, and the BigSelection widget — each exposing a fluent builder API. | `src/classes/UI/Bootstrap/` | `.context/modules/ui/bootstrap/` | ui |
@@ -2046,7 +2083,7 @@ Total: 27 modules across 1 package.
 
 ## Module Relationships
 
-- **admin** → ui, event-handler, application-sets
+- **admin** → ui, event-handler, application-sets, system-mails
 - **ai** → event-handler, countries
 - **api** → api-parameters, api-cache, api-openapi, api-clients, connectors, event-handler, countries-api, media
 - **api-cache** → api-openapi, api, api-parameters
@@ -2062,6 +2099,7 @@ Total: 27 modules across 1 package.
 - **event-handler** → ui, ui-form, db-helper, composer, admin, ai, api, countries
 - **markdown-renderer** → ui
 - **media** → api, api-parameters, db-helper
+- **system-mails** → admin
 - **ui** → event-handler, db-helper, ui-datagrid, ui-tree, ui-markup-editor, ui-page, ui-form, ui-admin-urls, ui-bootstrap, ui-client-resources, ui-properties-grid, ui-themes, admin, api-clients, countries, markdown-renderer
 - **ui-admin-urls** → ui, ui-tree
 - **ui-bootstrap** → ui
@@ -2073,6 +2111,61 @@ Total: 27 modules across 1 package.
 - **ui-properties-grid** → ui
 - **ui-themes** → ui, ui-markup-editor, ui-page
 - **ui-tree** → ui, ui-admin-urls
+
+```
+###  Path: `/docs/agents/project-manifest/session-authentication.md`
+
+```md
+# Session & Authentication
+
+How a request becomes an authenticated user, and where the SSO (CAS) specifics live.
+
+## Class Map
+
+| Class | Role |
+|---|---|
+| `Application_Session_Base` (`src/classes/Application/Session/Base.php`) | Authentication flow, return-URI handling, user loading. |
+| `Application_Session_Native` / `Application\Session\NativeCASSession` | Native PHP session storage; the CAS variant mixes in the CAS trait. |
+| `Application_Session_AuthTypes_*` (`.../Session/AuthTypes/`) | Auth-type traits and interfaces: `None`, `OAuth`, `CAS`. |
+
+Applications extend one of the concrete session base classes (for example `NativeCASSession`) and supply the auth-type configuration (the CAS field names, for instance).
+
+## Authentication Flow
+
+`authenticate()` is final and runs once per request. If the session holds no user ID, `runAuthentication()` does the following:
+
+1. If auth is disabled, use the system user.
+2. Otherwise `captureReturnURI()` stores the requested URI, then the auth type's `sendAuthenticationCallbacks()` authenticates the user (for CAS: redirect to the SSO, or validate the returned ticket).
+3. On success the user ID is stored and `redirectToReturnURI()` sends the user to the page they originally requested.
+
+The return URI is only a path and query: `unpackTargetURL()` rebuilds the target on the fixed `APP_URL` host, so it cannot cause an open redirect.
+
+## Return-URI Capture
+
+`captureReturnURI()` skips storing (and keeps the existing value) when either protected predicate says so:
+
+| Predicate | Skips when | Default |
+|---|---|---|
+| `isAuthenticationCallbackRequest()` | The request is the auth provider's callback. The CAS trait detects a `ticket` parameter in `REQUEST_URI`. | `false` |
+| `isNavigationRequest()` | The request is a background request: `X-Requested-With: XMLHttpRequest`, or a `Sec-Fetch-Mode` other than `navigate`. | `true` |
+
+Without these, the callback URL or a keep-alive ping would overwrite the page the user asked for.
+
+The stored URI is the raw request value. Only the copy written to the session log has control characters stripped (`sanitizeURIForLog()`), to prevent log-line forging.
+
+## CAS Specifics
+
+- **Fixed service URL.** `getServiceURL()` returns the application root, derived from `APP_URL` (never from the request `Host` header). The SSO matches this URL exactly, so each environment's `{APP_URL}/` must be registered at the SSO **before** deployment; a mismatch fails closed. Applications may override `getServiceURL()`.
+- **Ticket detection reads `REQUEST_URI`, not `$_GET`.** phpCAS's client constructor unsets `$_GET['ticket']`, so `$_GET` depends on call order.
+- **`setNoClearTicketsFromUrl()` is required.** Otherwise phpCAS's ticket-clearing redirect lands on the root and loses the requested page.
+- **Host.** `APP_CAS_HOST` / `APP_CAS_PORT` configure the server; keep it HTTPS-only. Errors during login are logged with their message.
+- **Known debt:** the trait still calls `SetNoCasServerValidation()` (TLS certificate validation of the CAS server is off).
+
+## Testing
+
+- `tests/AppFrameworkTests/SessionTests/CASServiceURLTest.php` covers the capture seam, ticket detection and service URL, using the stubs in `AppFrameworkTestClasses\Stubs\Session\`.
+- Applications can pin inherited behaviour with a reflection check that their session class declares no override (`getDeclaringClass()`).
+- CAS test configuration is described in the README, section "CAS authentication mode".
 
 ```
 ###  Path: `/docs/agents/project-manifest/testing.md`
@@ -2455,7 +2548,9 @@ Located in `tests/AppFrameworkTestClasses/Stubs/`:
 | `StringableStub` | Stringable stub |
 | `ValidatableStub` | Validatable stub |
 
-Additional stubs exist in subdirectories: `Stubs/Admin/`, `Stubs/DBHelper/`, `Stubs/Revisionables/`, `Stubs/Session/`, `Stubs/UI/`.
+Additional stubs exist in subdirectories: `Stubs/Admin/`, `Stubs/DBHelper/`, `Stubs/Revisionables/`, `Stubs/Session/`, `Stubs/SystemMails/`, `Stubs/UI/`.
+
+`Stubs/SystemMails/` holds the system mail test doubles: `TestSystemMailer` (a named `SystemMailer` subclass taking a transport and optional recipient list, so tests never touch the `AppFactory::createSystemMailer()` instance), `CapturingMailTransport`, `FailingMailTransport`, `HTMLFailureSystemMail` and `NoLocaleScope` (clears and restores the localization state around a callback, for code that must run before localization is initialized). Sending tests use a directly instantiated `TestSystemMailer`, never the shared factory instance. They are named classes, not anonymous ones, because `Application_Traits_Loggable` caches state per instance.
 
 ---
 
