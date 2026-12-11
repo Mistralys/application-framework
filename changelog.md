@@ -15,7 +15,12 @@ transport no longer goes unnoticed.
 - SystemMails: Sending goes through a transport interface; override `SystemMailer::createTransport()` to replace it.
 - SystemMails: Preformatted content and button URLs are escaped.
 - SystemMails: Error messages are locale-independent English.
-- Mail: Deprecated the unused `Application\Mail\Mailer` class.
+- SystemMails: The subject is collapsed to a single line (control characters and line separators become one space).
+- SystemMails: Added `SystemMail::escapeText()`; removed the unused `SystemMail::getSystemMailer()`.
+- SystemMails: Subject and preheader are plain text and escaped in the HTML layout.
+- SystemMails: Plain-text paragraphs keep their line breaks.
+- Config: `getSystemEmailRecipients()` returns an empty list when the setting is undefined.
+- Mail: Removed the unused `Application\Mail\Mailer` class.
 - Deployment: The error mail is built even when the failure occurred before the driver was available.
 - Deployment: Mail failures are also written to the PHP error log.
 - Developer tools: Added the System mail test screen.
@@ -28,6 +33,7 @@ transport no longer goes unnoticed.
 - `SystemMail::send()` throws `SystemMailException` on failure instead of returning silently.
 - `SystemMail`'s constructor requires the `SystemMailer`; create mails with `SystemMailer::createMail()`.
 - Custom content blocks extending `BaseMailContent` must implement the new abstract `renderPlainText()`.
+- Removed the unused `Application\Mail\Mailer` class.
 
 ## v7.8.1 - CAS Fixed Service URL
 

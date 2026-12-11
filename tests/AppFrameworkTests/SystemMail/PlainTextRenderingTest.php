@@ -19,6 +19,20 @@ final class PlainTextRenderingTest extends TestCase
         $this->assertSame('Hello world & you', $block->renderPlainText());
     }
 
+    public function test_paragraphKeepsLineBreaks() : void
+    {
+        $block = new MailParagraph('One<br>Two<br/>Three');
+
+        $this->assertSame("One\nTwo\nThree", $block->renderPlainText());
+    }
+
+    public function test_paragraphKeepsParagraphBreaks() : void
+    {
+        $block = new MailParagraph('<p>One</p><p>Two</p>');
+
+        $this->assertSame("One\n\nTwo", $block->renderPlainText());
+    }
+
     public function test_preformattedVerbatim() : void
     {
         $text = "Line <1>\n  Line 2 &amp;";

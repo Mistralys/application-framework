@@ -9,6 +9,8 @@ use AppFrameworkTestClasses\Stubs\SystemMails\CapturingMailTransport;
 use AppFrameworkTestClasses\Stubs\SystemMails\FailingMailTransport;
 use AppFrameworkTestClasses\Stubs\SystemMails\NoLocaleScope;
 use AppFrameworkTestClasses\Stubs\SystemMails\TestSystemMailer;
+use AppFrameworkTestClasses\Stubs\SystemMails\UndefinedSystemNameMailBuilder;
+use Application\ConfigSettings\BaseConfigRegistry;
 use AppLocalize\Localization\LocalizationException;
 use Application\Bootstrap\DeployCallbackMailBuilder;
 use Application\SystemMails\SystemMailException;
@@ -25,6 +27,24 @@ final class DeployCallbackMailBuilderTest extends ApplicationTestCase
             'Test App',
             $html
         );
+    }
+
+    public function test_resolveAppNameUsesDriverName() : void
+    {
+        $this->assertSame('Editor', DeployCallbackMailBuilder::resolveAppName('Editor'));
+    }
+
+    public function test_resolveAppNameFallsBackToSystemName() : void
+    {
+        $expected = (string)constant(BaseConfigRegistry::SYSTEM_NAME);
+
+        $this->assertSame($expected, DeployCallbackMailBuilder::resolveAppName(null));
+        $this->assertSame($expected, DeployCallbackMailBuilder::resolveAppName(''));
+    }
+
+    public function test_resolveAppNameDefault() : void
+    {
+        $this->assertSame('Application', UndefinedSystemNameMailBuilder::resolveAppName(null));
     }
 
     public function test_successMailContainsAppNameAndTime() : void

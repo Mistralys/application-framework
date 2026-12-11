@@ -9,6 +9,7 @@ use AppFrameworkTestClasses\Stubs\StringableStub;
 use AppFrameworkTestClasses\Stubs\SystemMails\CapturingMailTransport;
 use AppFrameworkTestClasses\Stubs\SystemMails\HTMLFailureSystemMail;
 use AppFrameworkTestClasses\Stubs\SystemMails\TestSystemMailer;
+use Application\SystemMails\SystemMail;
 use Application\SystemMails\SystemMailException;
 use PHPMailer\PHPMailer\PHPMailer;
 
@@ -133,6 +134,45 @@ final class MailBuildTest extends ApplicationTestCase
 
         $this->assertSame('5', $mail->setPreheaderText(5)->getPreheaderText());
         $this->assertSame(StringableStub::RETURN_VALUE, $mail->setPreheaderText(new StringableStub())->getPreheaderText());
+    }
+
+    public function test_subjectControlCharactersAreCollapsed() : void
+    {
+        $mail = $this->mailer->createMail()->setSubject("Line one\r\nLine two\t end");
+
+        $this->assertSame('Line one Line two end', $mail->getSubject());
+    }
+
+    public function test_subjectUnicodeSeparatorsAreCollapsed() : void
+    {
+        $mail = $this->mailer->createMail()->setSubject("One\u{2028}Two\u{2029}Three\u{0085}Four");
+
+        $this->assertSame('One Two Three Four', $mail->getSubject());
+    }
+
+    public function test_subjectWithInvalidUTF8StillCollapsesControlCharacters() : void
+    {
+        $mail = $this->mailer->createMail()->setSubject("Bad \xC3\x28 byte\r\nnext");
+
+        $this->assertSame("Bad \xC3\x28 byte next", $mail->getSubject());
+    }
+
+    public function test_subjectOfControlCharactersOnlyIsEmpty() : void
+    {
+        $mail = $this->mailer->createMail()->setSubject("\r\n\u{2028}");
+
+        $this->assertSame('', $mail->getSubject());
+
+        $mail->para('x');
+        $this->assertExceptionCode(SystemMailException::ERROR_NO_SUBJECT_SET, static function () use ($mail) : void {
+            $mail->createMailer();
+        });
+    }
+
+    public function test_escapeText() : void
+    {
+        $this->assertSame('A &lt;b&gt; &amp; &quot;c&quot; &#039;d&#039;', SystemMail::escapeText('A <b> & "c" \'d\''));
+        $this->assertSame("a\u{FFFD}b", SystemMail::escapeText("a\xC3b"));
     }
 
     private function assertExceptionCode(int $code, callable $callback) : void

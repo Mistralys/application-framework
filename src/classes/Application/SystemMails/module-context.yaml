@@ -1,0 +1,65 @@
+## ---------------------------------------------------------------
+## SYSTEM MAILS — Framework System Mail Module
+## ---------------------------------------------------------------
+
+moduleMetaData:
+  id: "system-mails"
+  label: "System Mails"
+  description: "Framework system emails such as the deployment callback's status mails: building a mail from subject and content blocks (HTML body plus plain-text alternative), sending it through a replaceable transport, and reporting every failure as a logged SystemMailException (codes 159601 to 159607). Locale-independent so it works before localization is initialized. Includes the System mail test screen in the Developer tools."
+  keywords:
+    - SystemMailer (obtained via AppFactory::createSystemMailer(); owns sender, configured recipients and the transport; createTransport() is the override point)
+    - SystemMail (builds one PHPMailer from subject and content blocks; send() throws on failure; setPlainTextOnly(), limitToRecipient(), escapeText())
+    - SystemMailTransportInterface (delivery seam with label, diagnostics and send(PHPMailer))
+    - MailFunctionTransport (default transport using PHP mail())
+    - BaseMailContent (content block base class; renderHTML() and renderPlainText())
+    - TestMailSender (sends a diagnostic test mail and returns a TestMailResult instead of throwing)
+    - SystemMailTestDevMode (the "System mail test" Developer tools screen, devel.system-mail-test)
+    - APP_RECIPIENTS_DEV (comma-separated system mail recipients, all environments; read via AppConfig::getSystemEmailRecipients())
+    - SystemMailException (error codes 159601 to 159607)
+  relatedModules:
+    - "admin"
+
+documents:
+  -
+    description: 'System Mails - Overview'
+    outputPath: 'modules/system-mails/overview.md'
+    sources:
+      - type: file
+        description: "System Mails Module Overview"
+        sourcePaths:
+          - README.md
+        filePattern: "README.md"
+
+  -
+    description: 'System Mails - Core Architecture'
+    outputPath: 'modules/system-mails/architecture-core.md'
+    sources:
+      - type: file
+        description: "SystemMailer, SystemMail, SystemMailException, content blocks, transport and diagnostics"
+        sourcePaths:
+          - ./
+          - ./MailContents
+          - ./Transport
+          - ./Diagnostics
+        filePattern: "*.php"
+        modifiers:
+          - name: php-content-filter
+            options:
+              method_visibility: [ "public" ]
+              exclude_methods: [ "__construct" ]
+              property_visibility: [ "public" ]
+              constant_visibility: [ "public" ]
+              keep_method_bodies: false
+              keep_doc_comments: true
+
+  -
+    description: 'System Mails - File Structure'
+    outputPath: 'modules/system-mails/file-structure.md'
+    sources:
+      - type: tree
+        description: 'System Mails Module File Tree'
+        sourcePaths: [ ./ ]
+        filePattern: '*.php'
+        renderFormat: ascii
+        showCharCount: false
+        maxDepth: 5

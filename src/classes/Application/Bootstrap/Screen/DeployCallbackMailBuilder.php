@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace Application\Bootstrap;
 
+use Application\ConfigSettings\BaseConfigRegistry;
 use Application\SystemMails\SystemMail;
 use Application\SystemMails\SystemMailer;
 use Throwable;
@@ -27,9 +28,42 @@ use function AppUtils\parseThrowable;
  */
 class DeployCallbackMailBuilder
 {
+    public const string DEFAULT_APP_NAME = 'Application';
+
     private SystemMailer $mailer;
     private string $appName;
     private bool $htmlAvailable;
+
+    /**
+     * Resolves the application name without requiring the driver
+     * or a selected locale, since the mail may report an early-boot failure.
+     *
+     * @param string|null $driverAppName The driver's short app name, if the driver is available.
+     * @return string The driver name, else the system name setting, else `Application`.
+     */
+    public static function resolveAppName(?string $driverAppName) : string
+    {
+        if($driverAppName !== null && $driverAppName !== '') {
+            return $driverAppName;
+        }
+
+        $constant = static::getSystemNameConstant();
+
+        if(defined($constant)) {
+            return (string)constant($constant);
+        }
+
+        return self::DEFAULT_APP_NAME;
+    }
+
+    /**
+     * Name of the constant holding the system name. This is the
+     * override point for testing the fallback to the default name.
+     */
+    protected static function getSystemNameConstant() : string
+    {
+        return BaseConfigRegistry::SYSTEM_NAME;
+    }
 
     /**
      * @param SystemMailer $mailer
@@ -50,7 +84,7 @@ class DeployCallbackMailBuilder
         $mail
             ->para('The deployment callback has been executed successfully.')
             ->para('Completion time: <strong>'.date('Y-m-d H:i:s').'</strong>')
-            ->para('Host: '.$this->escape($this->getHost()));
+            ->para('Host: '.SystemMail::escapeText($this->getHost()));
 
         return $mail;
     }
@@ -61,7 +95,7 @@ class DeployCallbackMailBuilder
 
         $mail
             ->para('The deployment callback encountered an error.')
-            ->para('Host: '.$this->escape($this->getHost()));
+            ->para('Host: '.SystemMail::escapeText($this->getHost()));
 
         $this->addThrowable($mail, $e);
 
@@ -82,10 +116,10 @@ class DeployCallbackMailBuilder
     private function addThrowable(SystemMail $mail, Throwable $e) : void
     {
         $mail
-            ->para('<strong>Exception: '.$this->escape(get_class($e)).'</strong>')
-            ->para('Message: '.$this->escape($e->getMessage()))
-            ->para('Code: '.$this->escape((string)$e->getCode()))
-            ->para('File: '.$this->escape($e->getFile().':'.$e->getLine()))
+            ->para('<strong>Exception: '.SystemMail::escapeText(get_class($e)).'</strong>')
+            ->para('Message: '.SystemMail::escapeText($e->getMessage()))
+            ->para('Code: '.SystemMail::escapeText((string)$e->getCode()))
+            ->para('File: '.SystemMail::escapeText($e->getFile().':'.$e->getLine()))
             ->para('Stack trace:')
             ->preformatted(parseThrowable($e)->toString());
 
@@ -101,10 +135,5 @@ class DeployCallbackMailBuilder
         $host = gethostname();
 
         return $host !== false ? $host : 'unknown';
-    }
-
-    private function escape(string $text) : string
-    {
-        return htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     }
 }

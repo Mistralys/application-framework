@@ -35,7 +35,7 @@ class template_default_system_mail_html_email extends UI_Page_Template_Custom
 <head>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
-    <title><?php echo $this->mail->getSubject() ?></title>
+    <title><?php echo SystemMail::escapeText($this->mail->getSubject()) ?></title>
     <style media="all" type="text/css">
         @media all {
             .btn-primary table td:hover {
@@ -98,7 +98,7 @@ class template_default_system_mail_html_email extends UI_Page_Template_Custom
                 <?php
                 $preheader = $this->mail->getPreheaderText();
                 if(!empty($preheader)) {
-                    ?><span class="preheader" style="color: transparent; display: none; height: 0; max-height: 0; max-width: 0; opacity: 0; overflow: hidden; mso-hide: all; visibility: hidden; width: 0;"><?php echo $preheader ?></span><?php
+                    ?><span class="preheader" style="color: transparent; display: none; height: 0; max-height: 0; max-width: 0; opacity: 0; overflow: hidden; mso-hide: all; visibility: hidden; width: 0;"><?php echo SystemMail::escapeText($preheader) ?></span><?php
                 }
                 ?>
                 <table role="presentation" border="0" cellpadding="0" cellspacing="0" class="main" style="border-collapse: separate; mso-table-lspace: 0pt; mso-table-rspace: 0pt; background: #ffffff; border: 1px solid #eaebed; border-radius: 16px; width: 100%;" width="100%">
@@ -156,7 +156,7 @@ class template_default_system_mail_html_email extends UI_Page_Template_Custom
         }
 
         if($content instanceof MailSeparator) {
-            return $this->renderSeparator($content);
+            return $this->renderSeparator();
         }
 
         return '';
@@ -182,7 +182,7 @@ class template_default_system_mail_html_email extends UI_Page_Template_Custom
                     <table role="presentation" border="0" cellpadding="0" cellspacing="0" style="border-collapse: separate; mso-table-lspace: 0pt; mso-table-rspace: 0pt; width: auto;">
                         <tbody>
                         <tr>
-                            <td style="font-family: Helvetica, sans-serif; font-size: 16px; vertical-align: top; border-radius: 4px; text-align: center; background-color: #0867ec;" valign="top" align="center" bgcolor="#0867ec"> <a href="<?php echo htmlspecialchars($content->getURL(), ENT_QUOTES) ?>" target="_blank" style="border: solid 2px #0867ec; border-radius: 4px; box-sizing: border-box; cursor: pointer; display: inline-block; font-size: 16px; font-weight: bold; margin: 0; padding: 12px 24px; text-decoration: none; text-transform: capitalize; background-color: #0867ec; border-color: #0867ec; color: #ffffff;"><?php echo $content->getLabel() ?></a> </td>
+                            <td style="font-family: Helvetica, sans-serif; font-size: 16px; vertical-align: top; border-radius: 4px; text-align: center; background-color: #0867ec;" valign="top" align="center" bgcolor="#0867ec"> <a href="<?php echo SystemMail::escapeText($content->getURL()) ?>" target="_blank" style="border: solid 2px #0867ec; border-radius: 4px; box-sizing: border-box; cursor: pointer; display: inline-block; font-size: 16px; font-weight: bold; margin: 0; padding: 12px 24px; text-decoration: none; text-transform: capitalize; background-color: #0867ec; border-color: #0867ec; color: #ffffff;"><?php echo $content->getLabel() ?></a> </td>
                         </tr>
                         </tbody>
                     </table>
@@ -197,11 +197,11 @@ class template_default_system_mail_html_email extends UI_Page_Template_Custom
     private function renderPreformatted(MailPreformatted $content) : string
     {
         OutputBuffering::start();
-        ?><pre><?php echo htmlspecialchars($content->getContent(), ENT_QUOTES) ?></pre><?php
+        ?><pre><?php echo SystemMail::escapeText($content->getContent()) ?></pre><?php
         return OutputBuffering::get();
     }
 
-    private function renderSeparator(MailSeparator $content) : string
+    private function renderSeparator() : string
     {
         return '<hr/>';
     }

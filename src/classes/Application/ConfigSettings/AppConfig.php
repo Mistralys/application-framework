@@ -83,11 +83,18 @@ class AppConfig
      * NOTE: Despite the constant's name (`APP_RECIPIENTS_DEV`), this
      * setting applies to all environments, not only development.
      *
-     * @return string[] Trimmed, non-empty addresses.
+     * @return string[] Trimmed, non-empty addresses. Empty when the
+     *                  setting is undefined (not a string).
      */
     public static function getSystemEmailRecipients() : array
     {
-        return ConvertHelper::explodeTrim(',', boot_constant(BaseConfigRegistry::SYSTEM_EMAIL_RECIPIENTS));
+        $value = boot_constant(BaseConfigRegistry::SYSTEM_EMAIL_RECIPIENTS);
+
+        if(!is_string($value)) {
+            return array();
+        }
+
+        return ConvertHelper::explodeTrim(',', $value);
     }
 
     public static function getSystemName() : string

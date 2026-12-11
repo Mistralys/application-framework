@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Application\SystemMails\Diagnostics;
 
+use Application\SystemMails\SystemMail;
 use Application\SystemMails\SystemMailer;
 use Application\SystemMails\SystemMailException;
 use DateTimeImmutable;
@@ -37,12 +38,12 @@ class TestMailSender
         {
             $mail = $this->mailer->createMail();
             $mail->setSubject(t('%1$s system mail test', $this->mailer->getSenderName()));
-            $mail->para(t('This is a test mail, requested by %1$s.', '<strong>'.$this->escape($requestedBy).'</strong>'));
+            $mail->para(t('This is a test mail, requested by %1$s.', '<strong>'.SystemMail::escapeText($requestedBy).'</strong>'));
             $mail->para(t('Time:').' '.$sentAt->format('Y-m-d H:i:s'));
-            $mail->para(t('Host:').' '.$this->escape((string)gethostname()));
+            $mail->para(t('Host:').' '.SystemMail::escapeText((string)gethostname()));
 
             if($note !== '') {
-                $mail->para(t('Note:').' '.$this->escape($note));
+                $mail->para(t('Note:').' '.SystemMail::escapeText($note));
             }
 
             $mail->preformatted($this->renderDiagnostics());
@@ -74,10 +75,5 @@ class TestMailSender
         }
 
         return implode("\n", $lines);
-    }
-
-    private function escape(string $text) : string
-    {
-        return htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     }
 }

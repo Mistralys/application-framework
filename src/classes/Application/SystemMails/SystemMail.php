@@ -76,9 +76,18 @@ class SystemMail implements Application_Interfaces_Loggable
         return 'System mail';
     }
 
-    public function getSystemMailer() : SystemMailer
+    /**
+     * The single way to embed plain text in HTML mail content.
+     * Locale- and driver-independent, so it is safe to use before
+     * the application has finished booting. Invalid UTF-8 bytes
+     * are replaced with U+FFFD instead of emptying the result.
+     *
+     * @param string $text
+     * @return string
+     */
+    public static function escapeText(string $text) : string
     {
-        return $this->systemMailer;
+        return htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
     }
 
     public function getPreheaderText(): string
@@ -87,6 +96,9 @@ class SystemMail implements Application_Interfaces_Loggable
     }
 
     /**
+     * Sets the preheader text. It is plain text, and is escaped
+     * when rendered in the HTML layout.
+     *
      * @param string|number|StringableInterface $text
      * @return $this
      * @throws UI_Exception
@@ -98,14 +110,31 @@ class SystemMail implements Application_Interfaces_Loggable
     }
 
     /**
+     * Sets the subject. It is plain text and always single-line: each
+     * run of control characters (including CR and LF) and of Unicode
+     * line/paragraph separators, with the spaces around it, is collapsed into one space, and the
+     * result is trimmed. It is escaped when rendered in the HTML layout.
+     *
      * @param string|number|StringableInterface $title
      * @return $this
      * @throws UI_Exception
      */
     public function setSubject($title) : self
     {
-        $this->subject = toString($title);
+        $this->subject = $this->normalizeSubject(toString($title));
         return $this;
+    }
+
+    private function normalizeSubject(string $subject) : string
+    {
+        $result = preg_replace('/ *[\p{Cc}\x{2028}\x{2029}]+ */u', ' ', $subject);
+
+        // The unicode pattern returns null on invalid UTF-8: collapse bytewise instead.
+        if($result === null) {
+            $result = preg_replace('/ *[\x00-\x1F\x7F]+ */', ' ', $subject) ?? $subject;
+        }
+
+        return trim($result);
     }
 
     /**

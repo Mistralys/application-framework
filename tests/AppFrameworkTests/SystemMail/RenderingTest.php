@@ -35,6 +35,34 @@ final class RenderingTest extends ApplicationTestCase
         $this->assertSame('42', $mail->getPreheaderText());
     }
 
+    public function test_subjectIsEscaped() : void
+    {
+        $mail = $this->mailer->createMail();
+        $mail->setSubject('A <b> & "c"');
+
+        $html = $mail->renderHTML();
+        $this->assertStringContainsString('<title>A &lt;b&gt; &amp; &quot;c&quot;</title>', $html);
+        $this->assertStringNotContainsString('<title>A <b>', $html);
+    }
+
+    public function test_preheaderIsEscaped() : void
+    {
+        $mail = $this->mailer->createMail();
+        $mail->setPreheaderText('<i>preview</i>');
+
+        $html = $mail->renderHTML();
+        $this->assertStringContainsString('&lt;i&gt;preview&lt;/i&gt;', $html);
+        $this->assertStringNotContainsString('<i>preview</i>', $html);
+    }
+
+    public function test_separatorRendersRule() : void
+    {
+        $mail = $this->mailer->createMail();
+        $mail->separator();
+
+        $this->assertStringContainsString('<hr/>', $mail->renderHTML());
+    }
+
     public function test_paragraph() : void
     {
         $mail = $this->mailer->createMail();

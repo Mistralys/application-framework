@@ -59,4 +59,20 @@ final class SendTest extends ApplicationTestCase
             $mailer->getConfiguredRecipients()
         );
     }
+
+    public function test_systemEmailRecipientsAreParsedFromConfig() : void
+    {
+        $expected = array();
+
+        foreach(explode(',', TESTS_SYSTEM_EMAIL_RECIPIENTS) as $address)
+        {
+            $address = trim($address);
+
+            if($address !== '') {
+                $expected[] = $address;
+            }
+        }
+
+        $this->assertSame($expected, \Application\ConfigSettings\AppConfig::getSystemEmailRecipients());
+    }
 }

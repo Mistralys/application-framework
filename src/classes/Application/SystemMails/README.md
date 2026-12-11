@@ -27,11 +27,23 @@ AppFactory::createSystemMailer()
 `SystemMail` must not be instantiated directly in application code; its
 constructor requires the `SystemMailer`.
 
+## Subject and preheader
+
+The subject is plain text and always single-line: runs of control characters
+(including CR and LF) and Unicode line separators, with the spaces around them,
+collapse into one space. A subject that ends up empty fails with
+`ERROR_NO_SUBJECT_SET`. The subject and the preheader are plain text and are
+escaped when rendered in the HTML layout.
+
+To embed plain text in HTML content (for example in `para()`), escape it with
+`SystemMail::escapeText()`. It is locale- and driver-independent, and replaces
+invalid UTF-8 bytes with U+FFFD.
+
 ## Content blocks
 
 | Block | Method | HTML | Plain text |
 |---|---|---|---|
-| Paragraph | `para()` | Text is HTML (not escaped) | Tags stripped |
+| Paragraph | `para()` | Text is HTML (not escaped) | Tags stripped; `<br>` becomes a newline and `</p>` a blank line |
 | Preformatted | `preformatted()` | Escaped | Verbatim |
 | Separator | `separator()` | Horizontal rule | Separator line |
 | Button | `button($label, $url)` | Label is HTML; URL is escaped | `Label: URL` |
@@ -88,7 +100,9 @@ subclass directly (see `TestSystemMailer` in the test stubs).
 
 Recipients come from the `APP_RECIPIENTS_DEV` boot constant, a comma-separated
 list, read through `AppConfig::getSystemEmailRecipients()`. It applies in all
-environments, not only development; the name is historical. `SystemMailer` is
+environments, not only development; the name is historical. When the constant
+is undefined or not a string, the getter returns an empty list and sending
+fails with `ERROR_NO_RECIPIENTS`. `SystemMailer` is
 the only reader of this setting inside the module. `limitToRecipient()` narrows
 a mail to one configured address (case-insensitive).
 

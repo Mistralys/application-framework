@@ -12,7 +12,6 @@ namespace Application\Bootstrap;
 use Application\AppFactory;
 use Application\Application;
 use Application\DeploymentRegistry\DeploymentRegistry;
-use Application\ConfigSettings\BaseConfigRegistry;
 use Application_Bootstrap;
 use Application_Bootstrap_Screen;
 use DBHelper;
@@ -101,7 +100,7 @@ class DeployCallbackBootstrap extends Application_Bootstrap_Screen
     {
         $builder = new DeployCallbackMailBuilder(
             AppFactory::createSystemMailer(),
-            $this->resolveAppName(),
+            DeployCallbackMailBuilder::resolveAppName(isset($this->driver) ? $this->driver->getAppNameShort() : null),
             isset($this->driver)
         );
 
@@ -109,22 +108,5 @@ class DeployCallbackBootstrap extends Application_Bootstrap_Screen
         $mail->send();
 
         $this->log('Status mail sent to [%s].', implode(', ', $mail->getRecipients()));
-    }
-
-    /**
-     * Resolves the application name without requiring the driver
-     * or a selected locale, since the mail may report an early-boot failure.
-     */
-    private function resolveAppName() : string
-    {
-        if(isset($this->driver)) {
-            return $this->driver->getAppNameShort();
-        }
-
-        if(defined(BaseConfigRegistry::SYSTEM_NAME)) {
-            return (string)constant(BaseConfigRegistry::SYSTEM_NAME);
-        }
-
-        return 'Application';
     }
 }
