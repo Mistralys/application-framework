@@ -9,7 +9,7 @@ declare(strict_types=1);
 namespace Application\Composer\ModulesOverview;
 
 use Application\Composer\BuildMessages;
-use AppUtils\FileHelper\FileInfo;
+use Application\Composer\GeneratedFileWriter;
 use AppUtils\FileHelper\FolderInfo;
 
 /**
@@ -69,9 +69,11 @@ final class ModulesOverviewGenerator
 
         $outputPath = rtrim($this->rootFolder->getPath(), '/') . self::OUTPUT_RELATIVE_PATH;
 
-        FileInfo::factory($outputPath)->putContents($markdown);
-
-        echo sprintf('ModulesOverviewGenerator: Output written to %s', $outputPath) . PHP_EOL;
+        if(GeneratedFileWriter::write($outputPath, $markdown)) {
+            echo sprintf('ModulesOverviewGenerator: Output written to %s', $outputPath) . PHP_EOL;
+        } else {
+            echo sprintf('ModulesOverviewGenerator: No content changes, left %s untouched.', $outputPath) . PHP_EOL;
+        }
         echo sprintf(
             'ModulesOverviewGenerator: %d modules from %d package(s) — done.',
             count($modules),
