@@ -36,6 +36,10 @@ src/classes/Application/Composer/
 │   ├── ReadmeOverviewParser.php        — Extracts the Overview section from a module README.md
 │   ├── ModulesOverviewRenderer.php     — Renders the Markdown overview table
 │   └── ModuleJsonExportGenerator.php  — Subclassable base: exports module data as JSON
+├── RepositorySync/
+│   ├── RepositorySync.php              — Compares/syncs the framework's composer.json repositories with a consumer's
+│   ├── RepositoryDifference.php        — VO: one missing or changed repository entry
+│   └── RepositorySyncException.php     — Errors (codes 9990601 to 9990604)
 └── KeywordGlossary/
     ├── KeywordGlossaryGenerator.php    — Orchestrates keyword-glossary generation
     ├── KeywordParser.php               — Parses "TERM (context)" keyword strings
@@ -47,6 +51,27 @@ src/classes/Application/Composer/
         ├── DecorateGlossaryEvent.php          — Offline event: collect custom sections
         └── BaseDecorateGlossaryListener.php   — Base class for listener implementations
 ```
+
+## RepositorySync subpackage
+
+Composer ignores the `repositories` of dependencies, so a consuming application must replicate
+the framework's inline package definitions and VCS entries in its own `composer.json`.
+`RepositorySync` detects and fixes drift between the two files. Entries are matched by package
+name (inline packages) or type and URL (all others); entries that only the consumer has are never
+touched.
+
+- **Check** (`RepositorySync::checkForBuild($root)`): read-only. Call it from the consumer's build
+  script; every missing or changed entry is added to `BuildMessages` as a warning, with a hint on
+  how to fix it. A failing check is reported as a warning and never stops the build.
+- **Sync** (`RepositorySync::runSync($root)`): expose it as a Composer script, e.g.
+  `sync-framework-repositories`. It appends missing entries, replaces changed ones in place, and
+  prints exactly what changed. The file is only rewritten when its formatting can be reproduced
+  byte for byte, so the diff contains nothing but the repository changes. Review it, then run
+  `composer update`.
+
+The framework is read from `vendor/mistralys/application_framework/composer.json`. The class does
+not need the application bootstrap. Guard the call with `class_exists()` in consumers that may
+still run against a framework version without it.
 
 ## IconBuilder subpackage
 

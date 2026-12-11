@@ -1,5 +1,25 @@
 # Application Framework Changelog
 
+## v7.9.1 - Security Advisory Fix & Repository Sync (Breaking-XS)
+
+**v7.9.0 could not be installed because of open security advisories; this release fixes that.**
+The mail, HTTP, Markdown and YAML libraries are upgraded. Consuming applications must now define
+the clipboard.js package themselves; the new Composer repository sync makes that migration easy.
+
+- Dependencies: Upgraded PHPMailer, resolving its security advisories; no code changes needed.
+- Dependencies: Upgraded Guzzle and CommonMark, resolving their security advisories.
+- Dependencies: Upgraded Symfony YAML and the security advisories package.
+- Dependencies: Removed abandoned Composer installer packages; clipboard.js is now defined inline.
+- Composer: Added the repository sync, which reports and fixes repository drift in consumers.
+
+### Breaking Changes
+
+Composer does not read repositories from dependencies, so consuming applications must define
+`zenorocha/clipboardjs` as an inline package in their own `composer.json`, like the framework does.
+A VCS-only definition still pulls in the removed extender and its installer plugin. Copy the
+definition from the framework's `composer.json`, or use the new repository sync (see the Composer
+module README) to do it, then run `composer update`.
+
 ## v7.9.0 - System Mail Overhaul (Breaking-S)
 
 **System mails now actually deliver their subject and body, as HTML with a plain-text alternative.**
