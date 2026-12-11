@@ -10,6 +10,7 @@ _SOURCE: Tree of PHP Class Files_
                 └── BuildMessages.php
                 └── CSSClassesGenerator.php
                 └── ComposerScripts.php
+                └── GeneratedFileWriter.php
                 └── IconBuilder/
                     ├── AbstractLanguageRenderer.php
                     ├── IconBuilder.php

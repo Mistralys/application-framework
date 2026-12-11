@@ -2047,7 +2047,7 @@ Each `module-context.yaml` declares the sources (files, trees, classes) that the
 ```md
 # Modules Overview
 
-> Auto-generated on 2026-12-11 14:27:42. Do not edit manually.
+> Auto-generated on 2026-12-11 10:45:12. Do not edit manually.
 
 Total: 28 modules across 1 package.
 

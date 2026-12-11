@@ -10,6 +10,7 @@ _SOURCE: BuildMessages, ComposerScripts, CSSClassesGenerator_
                 └── BuildMessages.php
                 └── CSSClassesGenerator.php
                 └── ComposerScripts.php
+                └── GeneratedFileWriter.php
                 └── IconBuilder/
                     ├── AbstractLanguageRenderer.php
                     ├── IconBuilder.php
@@ -436,6 +437,56 @@ class ComposerScripts
 	 * @return void
 	 */
 	public static function init(): void
+	{
+		/* ... */
+	}
+}
+
+
+```
+###  Path: `/src/classes/Application/Composer/GeneratedFileWriter.php`
+
+```php
+namespace Application\Composer;
+
+use AppUtils\FileHelper\FileInfo as FileInfo;
+
+/**
+ * Writes generated documentation files, leaving them untouched when
+ * only their "generated on" timestamp line would change.
+ *
+ * The timestamp in a generated file states when its **content** was last
+ * updated. Rewriting it on every run would produce meaningless diffs and
+ * dirty the working tree without any real change.
+ *
+ * The freshness marker `.context/generated-at.txt` is intentionally not
+ * written with this class: it records when the generator last ran, so it
+ * must be rewritten on every run.
+ *
+ * @package Application
+ * @subpackage Composer
+ */
+final class GeneratedFileWriter
+{
+	/**
+	 * Writes the content to the target file, unless the file exists and
+	 * differs from the new content only in its timestamp lines.
+	 *
+	 * @param string $path Absolute path to the target file.
+	 * @param string $content The newly generated content.
+	 * @return bool True if the file was written, false if it was left untouched.
+	 */
+	public static function write(string $path, string $content): bool
+	{
+		/* ... */
+	}
+
+
+	/**
+	 * Whether two versions of a generated document are identical
+	 * once their timestamp lines are disregarded.
+	 */
+	public static function isUnchanged(string $existing, string $new): bool
 	{
 		/* ... */
 	}
@@ -1011,8 +1062,8 @@ final class KeywordGlossaryBuilder
 ```php
 namespace Application\Composer\KeywordGlossary;
 
-use AppUtils\FileHelper\FileInfo as FileInfo;
 use AppUtils\FileHelper\FolderInfo as FolderInfo;
+use Application\Composer\GeneratedFileWriter as GeneratedFileWriter;
 use Application\Composer\KeywordGlossary\Events\DecorateGlossaryEvent as DecorateGlossaryEvent;
 use Application\Composer\ModulesOverview\ModuleContextFileFinder as ModuleContextFileFinder;
 use Application\Composer\ModulesOverview\ModuleInfoParser as ModuleInfoParser;
@@ -1412,9 +1463,9 @@ class ModuleJsonExportGenerator
 ```php
 namespace Application\Composer\ModulesOverview;
 
-use AppUtils\FileHelper\FileInfo as FileInfo;
 use AppUtils\FileHelper\FolderInfo as FolderInfo;
 use Application\Composer\BuildMessages as BuildMessages;
+use Application\Composer\GeneratedFileWriter as GeneratedFileWriter;
 
 /**
  * Orchestrates the module overview generation workflow.

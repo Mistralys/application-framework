@@ -266,8 +266,8 @@ final class KeywordGlossaryBuilder
 ```php
 namespace Application\Composer\KeywordGlossary;
 
-use AppUtils\FileHelper\FileInfo as FileInfo;
 use AppUtils\FileHelper\FolderInfo as FolderInfo;
+use Application\Composer\GeneratedFileWriter as GeneratedFileWriter;
 use Application\Composer\KeywordGlossary\Events\DecorateGlossaryEvent as DecorateGlossaryEvent;
 use Application\Composer\ModulesOverview\ModuleContextFileFinder as ModuleContextFileFinder;
 use Application\Composer\ModulesOverview\ModuleInfoParser as ModuleInfoParser;
