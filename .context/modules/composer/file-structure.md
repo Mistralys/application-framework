@@ -37,6 +37,10 @@ _SOURCE: Tree of PHP Class Files_
                     ├── ModulesOverviewRenderer.php
                     ├── ReadmeOverviewParser.php
                 └── README.md
+                └── RepositorySync/
+                    ├── RepositoryDifference.php
+                    ├── RepositorySync.php
+                    ├── RepositorySyncException.php
                 └── module-context.yaml
 
 ```
