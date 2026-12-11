@@ -11,6 +11,7 @@ the clipboard.js package themselves; the new Composer repository sync makes that
 - Dependencies: Upgraded Symfony YAML and the security advisories package.
 - Dependencies: Removed abandoned Composer installer packages; clipboard.js is now defined inline.
 - Composer: Added the repository sync, which reports and fixes repository drift in consumers.
+- Composer: `build-docs` no longer rewrites generated docs for timestamp-only changes.
 
 ### Breaking Changes
 
