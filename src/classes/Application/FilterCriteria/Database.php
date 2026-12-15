@@ -1151,7 +1151,7 @@ abstract class Application_FilterCriteria_Database extends Application_FilterCri
                 $connectorAdded = true;
                 continue;
             } else {
-                if ($i > 0 && $i < $totalTerms) {
+                if ($i > 0) {
                     if (!$connectorAdded && !empty($parts)) {
                         $parts[] = ' AND ';
                     } else {

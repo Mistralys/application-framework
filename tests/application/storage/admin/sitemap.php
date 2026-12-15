@@ -57,6 +57,7 @@ return array (
     'devel.renamer.search' => 'Application\\Renamer\\Admin\\Screens\\Submode\\SearchSubmode',
     'devel.rightsoverview' => 'Application\\Users\\Admin\\Screens\\RightsOverviewDevelMode',
     'devel.sitemap' => 'Application\\Admin\\Index\\Screens\\SitemapMode',
+    'devel.system-mail-test' => 'Application\\SystemMails\\Admin\\Screens\\SystemMailTestDevMode',
     'devel.translations' => 'Application\\Languages\\Admin\\Screens\\UITranslationDevMode',
     'devel.whatsneweditor' => 'Application\\WhatsNew\\Admin\\Screens\\WhatsNewEditorMode',
     'devel.whatsneweditor.create' => 'Application\\WhatsNew\\Admin\\Screens\\CreateSubmode',
@@ -710,11 +711,12 @@ return array (
         10 => 'Application\\Messagelogs\\Admin\\Screens\\MessageLogDevelMode',
         11 => 'Application\\Renamer\\Admin\\Screens\\Mode\\RenamerMode',
         12 => 'Application\\Sets\\Admin\\Screens\\AppSetsDevelMode',
-        13 => 'Application\\Users\\Admin\\Screens\\RightsOverviewDevelMode',
-        14 => 'Application\\WhatsNew\\Admin\\Screens\\WhatsNewEditorMode',
-        15 => 'DeeplHelper\\Admin\\Screens\\DeepLTestScreen',
-        16 => 'UI\\Admin\\Screens\\AppInterfaceDevelMode',
-        17 => 'UI\\Admin\\Screens\\CSSGenDevelMode',
+        13 => 'Application\\SystemMails\\Admin\\Screens\\SystemMailTestDevMode',
+        14 => 'Application\\Users\\Admin\\Screens\\RightsOverviewDevelMode',
+        15 => 'Application\\WhatsNew\\Admin\\Screens\\WhatsNewEditorMode',
+        16 => 'DeeplHelper\\Admin\\Screens\\DeepLTestScreen',
+        17 => 'UI\\Admin\\Screens\\AppInterfaceDevelMode',
+        18 => 'UI\\Admin\\Screens\\CSSGenDevelMode',
       ),
     ),
     'Application\\Development\\Admin\\Screens\\DevelOverviewMode' => 
@@ -1485,6 +1487,23 @@ return array (
         1 => 'Application\\AppSets\\Admin\\Screens\\Submode\\View\\DocumentationAction',
         2 => 'Application\\AppSets\\Admin\\Screens\\Submode\\View\\SettingsAction',
         3 => 'Application\\AppSets\\Admin\\Screens\\Submode\\View\\StatusAction',
+      ),
+    ),
+    'Application\\SystemMails\\Admin\\Screens\\SystemMailTestDevMode' => 
+    array (
+      'id' => 'SystemMailTestDevMode',
+      'urlName' => 'system-mail-test',
+      'urlPath' => 'devel.system-mail-test',
+      'title' => 'System mail test',
+      'navigationTitle' => 'System mail test',
+      'requiredRight' => 'Developer',
+      'featureRights' => 
+      array (
+      ),
+      'class' => 'Application\\SystemMails\\Admin\\Screens\\SystemMailTestDevMode',
+      'path' => 'framework-classes:Application/SystemMails/Admin/Screens',
+      'subscreenClasses' => 
+      array (
       ),
     ),
     'Application\\Tags\\Admin\\Screens\\Area\\TagsArea' => 
@@ -3437,11 +3456,12 @@ return array (
         10 => 'Application\\Messagelogs\\Admin\\Screens\\MessageLogDevelMode',
         11 => 'Application\\Renamer\\Admin\\Screens\\Mode\\RenamerMode',
         12 => 'Application\\Sets\\Admin\\Screens\\AppSetsDevelMode',
-        13 => 'Application\\Users\\Admin\\Screens\\RightsOverviewDevelMode',
-        14 => 'Application\\WhatsNew\\Admin\\Screens\\WhatsNewEditorMode',
-        15 => 'DeeplHelper\\Admin\\Screens\\DeepLTestScreen',
-        16 => 'UI\\Admin\\Screens\\AppInterfaceDevelMode',
-        17 => 'UI\\Admin\\Screens\\CSSGenDevelMode',
+        13 => 'Application\\SystemMails\\Admin\\Screens\\SystemMailTestDevMode',
+        14 => 'Application\\Users\\Admin\\Screens\\RightsOverviewDevelMode',
+        15 => 'Application\\WhatsNew\\Admin\\Screens\\WhatsNewEditorMode',
+        16 => 'DeeplHelper\\Admin\\Screens\\DeepLTestScreen',
+        17 => 'UI\\Admin\\Screens\\AppInterfaceDevelMode',
+        18 => 'UI\\Admin\\Screens\\CSSGenDevelMode',
       ),
       'subscreens' => 
       array (
@@ -3458,6 +3478,26 @@ return array (
           ),
           'class' => 'Application\\CacheControl\\Admin\\Screens\\CacheControlMode',
           'path' => 'framework-classes:Application/CacheControl/Admin/Screens',
+          'subscreenClasses' => 
+          array (
+          ),
+          'subscreens' => 
+          array (
+          ),
+        ),
+        'system-mail-test' => 
+        array (
+          'id' => 'SystemMailTestDevMode',
+          'urlName' => 'system-mail-test',
+          'urlPath' => 'devel.system-mail-test',
+          'title' => 'System mail test',
+          'navigationTitle' => 'System mail test',
+          'requiredRight' => 'Developer',
+          'featureRights' => 
+          array (
+          ),
+          'class' => 'Application\\SystemMails\\Admin\\Screens\\SystemMailTestDevMode',
+          'path' => 'framework-classes:Application/SystemMails/Admin/Screens',
           'subscreenClasses' => 
           array (
           ),

@@ -27,6 +27,42 @@ final class RenderingTest extends ApplicationTestCase
         $this->assertStringContainsString('Preheader text', $mail->renderHTML());
     }
 
+    public function test_preheaderAcceptsNumbers() : void
+    {
+        $mail = $this->mailer->createMail();
+        $mail->setPreheaderText(42);
+
+        $this->assertSame('42', $mail->getPreheaderText());
+    }
+
+    public function test_subjectIsEscaped() : void
+    {
+        $mail = $this->mailer->createMail();
+        $mail->setSubject('A <b> & "c"');
+
+        $html = $mail->renderHTML();
+        $this->assertStringContainsString('<title>A &lt;b&gt; &amp; &quot;c&quot;</title>', $html);
+        $this->assertStringNotContainsString('<title>A <b>', $html);
+    }
+
+    public function test_preheaderIsEscaped() : void
+    {
+        $mail = $this->mailer->createMail();
+        $mail->setPreheaderText('<i>preview</i>');
+
+        $html = $mail->renderHTML();
+        $this->assertStringContainsString('&lt;i&gt;preview&lt;/i&gt;', $html);
+        $this->assertStringNotContainsString('<i>preview</i>', $html);
+    }
+
+    public function test_separatorRendersRule() : void
+    {
+        $mail = $this->mailer->createMail();
+        $mail->separator();
+
+        $this->assertStringContainsString('<hr/>', $mail->renderHTML());
+    }
+
     public function test_paragraph() : void
     {
         $mail = $this->mailer->createMail();
@@ -46,6 +82,55 @@ final class RenderingTest extends ApplicationTestCase
         $html = $mail->renderHTML();
         $this->assertStringContainsString('Button text', $html);
         $this->assertStringContainsString('https://example.com', $html);
+    }
+
+    public function test_preformattedIsEscaped() : void
+    {
+        $mail = $this->mailer->createMail();
+        $mail->preformatted('a <script>alert(1)</script> b');
+
+        $html = $mail->renderHTML();
+        $this->assertStringContainsString('&lt;script&gt;', $html);
+        $this->assertStringNotContainsString('<script>alert(1)', $html);
+    }
+
+    public function test_buttonURLIsEscaped() : void
+    {
+        $mail = $this->mailer->createMail();
+        $mail->button('Go', 'https://example.com/?a=1&b="2"');
+
+        $html = $mail->renderHTML();
+        $this->assertStringContainsString('href="https://example.com/?a=1&amp;b=&quot;2&quot;"', $html);
+    }
+
+    public function test_buttonLabelIsEscaped() : void
+    {
+        $mail = $this->mailer->createMail();
+        $mail->button('A <b>&"x"', 'https://example.com');
+
+        $html = $mail->renderHTML();
+        $this->assertStringContainsString('A &lt;b&gt;&amp;&quot;x&quot;', $html);
+        $this->assertStringNotContainsString('A <b>', $html);
+    }
+
+    public function test_subjectInvalidUTF8IsSubstituted() : void
+    {
+        $mail = $this->mailer->createMail();
+        $mail->setSubject("Bad \xC3\x28 subject");
+
+        $html = $mail->renderHTML();
+        $this->assertMatchesRegularExpression('/<title>[^<]*\x{FFFD}[^<]*<\/title>/u', $html);
+        $this->assertStringNotContainsString("\xC3\x28", $html);
+    }
+
+    public function test_preheaderInvalidUTF8IsSubstituted() : void
+    {
+        $mail = $this->mailer->createMail();
+        $mail->setPreheaderText("Pre \xC3\x28 header");
+
+        $html = $mail->renderHTML();
+        $this->assertStringContainsString("Pre \u{FFFD}( header", $html);
+        $this->assertStringNotContainsString("\xC3\x28", $html);
     }
 
     public function test_recipientsNotEmpty() : void
@@ -81,7 +166,7 @@ final class RenderingTest extends ApplicationTestCase
         $mail->setSubject('Some subject');
         $mail->para('Some content');
 
-        $this->assertNotNull($mail->createMailer());
+        $this->assertSame('Some subject', $mail->createMailer()->Subject);
     }
 
     private SystemMailer $mailer;

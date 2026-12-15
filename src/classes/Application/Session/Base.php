@@ -250,9 +250,7 @@ abstract class Application_Session_Base implements Application_Session
         {
             $this->log('Authenticate | No user ID found in the session, running authentication.');
 
-            $returnURI = $_SERVER['REQUEST_URI'] ?? '(none available)';
-            $this->setValue(self::KEY_NAME_AUTH_RETURN_URI, $returnURI);
-            $this->log('Authenticate | Return URI is [%s].', $returnURI);
+            $this->captureReturnURI();
 
             $user = $this->sendAuthenticationCallbacks();
         }
@@ -273,6 +271,101 @@ abstract class Application_Session_Base implements Application_Session
             'The authentication did not return a user. The authenticator should handle displaying a message to the user if the authentication fails.',
             self::ERROR_AUTH_DID_NOT_RETURN_USER
         );
+    }
+
+    /**
+     * Whether the current request is the callback of the authentication
+     * type, i.e. the request on which the authentication provider returns
+     * the user to the application (for example with a ticket).
+     *
+     * Auth types that send the user back to a fixed callback URL override
+     * this to return `true` for that request, so that the callback URL does
+     * not replace the page the user originally requested as the return URI.
+     * Defaults to `false`.
+     *
+     * @return bool
+     */
+    protected function isAuthenticationCallbackRequest() : bool
+    {
+        return false;
+    }
+
+    /**
+     * Whether the current request is a navigation by the user, as opposed
+     * to a background request. Background requests, like the keep-alive
+     * ping sent by the page in the background, must not overwrite the
+     * stored return URI.
+     *
+     * - `X-Requested-With: XMLHttpRequest` (case-insensitive): not a navigation.
+     * - A `Sec-Fetch-Mode` header other than `navigate`: not a navigation.
+     * - Otherwise: a navigation.
+     *
+     * @return bool
+     */
+    protected function isNavigationRequest() : bool
+    {
+        $requestedWith = $_SERVER['HTTP_X_REQUESTED_WITH'] ?? '';
+
+        if(is_string($requestedWith) && strtolower($requestedWith) === 'xmlhttprequest') {
+            return false;
+        }
+
+        $fetchMode = $_SERVER['HTTP_SEC_FETCH_MODE'] ?? null;
+
+        if(is_string($fetchMode) && $fetchMode !== '' && strtolower($fetchMode) !== 'navigate') {
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Stores the requested URI in the session, so the user can be
+     * sent back to it once the authentication has completed.
+     *
+     * Skipped for authentication callback requests
+     * ({@see self::isAuthenticationCallbackRequest()}) and for background
+     * requests ({@see self::isNavigationRequest()}), so the page the user
+     * originally requested is preserved.
+     *
+     * @return void
+     */
+    private function captureReturnURI() : void
+    {
+        if($this->isAuthenticationCallbackRequest())
+        {
+            $this->log(
+                'Authenticate | Callback request, keeping the stored return URI [%s].',
+                $this->sanitizeURIForLog((string)$this->getValue(self::KEY_NAME_AUTH_RETURN_URI))
+            );
+            return;
+        }
+
+        if(!$this->isNavigationRequest())
+        {
+            $this->log(
+                'Authenticate | Background request, keeping the stored return URI [%s].',
+                $this->sanitizeURIForLog((string)$this->getValue(self::KEY_NAME_AUTH_RETURN_URI))
+            );
+            return;
+        }
+
+        $returnURI = $_SERVER['REQUEST_URI'] ?? '(none available)';
+        $this->setValue(self::KEY_NAME_AUTH_RETURN_URI, $returnURI);
+        $this->log('Authenticate | Return URI is [%s].', $this->sanitizeURIForLog($returnURI));
+    }
+
+    /**
+     * The return URI comes straight from the request and is stored
+     * as-is. Control characters (CR/LF in particular) are removed from
+     * the copy written to the log, so a crafted URI cannot forge log lines.
+     *
+     * @param string $uri
+     * @return string
+     */
+    private function sanitizeURIForLog(string $uri) : string
+    {
+        return (string)preg_replace('/[\x00-\x1F\x7F]/', '', $uri);
     }
 
     /**

@@ -258,6 +258,13 @@ To enable CAS mode:
 > `test-cas-config.php` is gitignored alongside the other generated config
 > files — it must never be committed.
 
+**CAS service URL:** The CAS auth type sends one fixed service URL to the CAS
+server: the application root (`rtrim(APP_URL, '/') . '/'`, see
+`getServiceURL()`). Register exactly this URL with the CAS server for each
+environment, not a pattern. It must point to a dispatcher that authenticates;
+apps whose root dispatcher does not can override `getServiceURL()`. After
+login, users are returned to the page they originally requested.
+
 ### CLI Utility Library
 
 `tools/include/cli-utilities.php` is the shared helper library included by

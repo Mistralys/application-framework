@@ -6,4 +6,8 @@ namespace Application\SystemMails\MailContents;
 
 class MailSeparator extends BaseMailContent
 {
+    public function renderPlainText() : string
+    {
+        return '----------------------------------------';
+    }
 }

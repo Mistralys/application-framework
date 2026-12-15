@@ -8,11 +8,11 @@ declare(strict_types=1);
 
 namespace Application\Composer\KeywordGlossary;
 
+use Application\Composer\GeneratedFileWriter;
 use Application\Composer\KeywordGlossary\Events\DecorateGlossaryEvent;
 use Application\Composer\ModulesOverview\ModuleContextFileFinder;
 use Application\Composer\ModulesOverview\ModuleInfoParser;
 use Application\EventHandler\OfflineEvents\OfflineEventsManager;
-use AppUtils\FileHelper\FileInfo;
 use AppUtils\FileHelper\FolderInfo;
 
 /**
@@ -87,10 +87,14 @@ final class KeywordGlossaryGenerator
         $sections = $this->collectSections();
         $markdown = (new KeywordGlossaryRenderer($entries, $sections))->render();
 
-        FileInfo::factory($outputPath)->putContents($markdown);
+        $written = GeneratedFileWriter::write($outputPath, $markdown);
 
         if($this->onProgress !== null) {
-            ($this->onProgress)('KeywordGlossaryGenerator: Output written to ' . $outputPath);
+            ($this->onProgress)(
+                $written
+                    ? 'KeywordGlossaryGenerator: Output written to ' . $outputPath
+                    : 'KeywordGlossaryGenerator: No content changes, left ' . $outputPath . ' untouched.'
+            );
         }
     }
 

@@ -8,6 +8,8 @@ For detailed examples and patterns, refer to the [agent documentation](/docs/age
 ## PHP Version & Language Features
 
 - **Minimum PHP version:** 8.4+ (`"php": "^8.4"` in `composer.json`).
+- **Production PHP version:** The cluster runs PHP 8.4.28 (as of 2026-12-11). `config.platform.php` in `composer.json` is pinned to this version; `roave/security-advisories` conflicts with anything older, so raise the pin together with the cluster.
+- **Repository definitions in consumers:** Composer ignores the `repositories` of dependencies. Whenever the `repositories` in the framework's `composer.json` change (inline packages, VCS entries), consumers must replicate them. `Application\Composer\RepositorySync` detects the drift in the consumer's build and `composer sync-framework-repositories` fixes it; see the Composer module README. Record such changes in the changelog under "Consumer Action Required".
 - **Strict typing is the standard.** All new files must use `declare(strict_types=1);`.
 - **No PHP enums.** Native PHP `enum` declarations are **prohibited**. They have caused hard-to-debug class autoloading failures on the live server. Enum-like patterns must instead be implemented via class constants and dedicated type classes.
 - **No `readonly` properties.** Prefer conventional private/protected properties with getter methods.
@@ -505,6 +507,21 @@ directly extends `MediaResponseHeaders::ACTIVE_CONTENT_EXTENSIONS`, rather than 
 header-sending call site. The policy is keyed on the extension of the file actually sent (the
 thumbnail/original path), not the document's stored extension, since those can differ once a
 format's thumbnail is ever rendered to a different type than its source.
+
+---
+
+## System Mails
+
+Rules for `Application\SystemMails` (see its `README.md`):
+
+- Send through `AppFactory::createSystemMailer()` and `SystemMailer::createMail()`; never instantiate `SystemMail` directly in application code.
+- `send()` throws `SystemMailException` (codes 159601 to 159608). Callers that must not fail wrap it and log it.
+- No silent returns: every failure throws and is logged.
+- Button URLs are limited to `https`, `http` and `mailto` (`MailButton::ALLOWED_URL_SCHEMES`); anything else throws 159608. Button labels are plain text.
+- No `mail()` fallback in framework code. Boot-failure fallbacks belong to the application's dispatcher.
+- No automatic format fallback. A caller without an HTML layer opts into `setPlainTextOnly()`; HTML rendering failures throw 159607.
+- No `t()` on the build, send and failure path (mail, content blocks' plain text, transports, `SystemMailException` messages, the deploy-callback mail builder). It must work before `initLocalization()`.
+- Tests never change the shared mailer from `AppFactory`. They instantiate a `SystemMailer` subclass that overrides `createTransport()`.
 
 ---
 

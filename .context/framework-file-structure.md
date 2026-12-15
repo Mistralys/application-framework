@@ -445,6 +445,7 @@ _SOURCE: Tree of PHP Class Files_
             │   │   └── ComposerScriptBootstrap.php
             │   │   └── Cronjobs.php
             │   │   └── DeployCallbackBootstrap.php
+            │   │   └── DeployCallbackMailBuilder.php
             │   │   └── Documentation.php
             │   │   └── HealthMonitor.php
             │   │   └── Installer.php
@@ -496,6 +497,7 @@ _SOURCE: Tree of PHP Class Files_
             │   ├── BuildMessages.php
             │   ├── CSSClassesGenerator.php
             │   ├── ComposerScripts.php
+            │   ├── GeneratedFileWriter.php
             │   ├── IconBuilder/
             │   │   ├── AbstractLanguageRenderer.php
             │   │   ├── IconBuilder.php
@@ -523,6 +525,10 @@ _SOURCE: Tree of PHP Class Files_
             │   │   ├── ModulesOverviewRenderer.php
             │   │   ├── ReadmeOverviewParser.php
             │   ├── README.md
+            │   ├── RepositorySync/
+            │   │   ├── RepositoryDifference.php
+            │   │   ├── RepositorySync.php
+            │   │   ├── RepositorySyncException.php
             │   ├── module-context.yaml
             ├── ConfigSettings/
             │   ├── AppConfig.php
@@ -922,8 +928,6 @@ _SOURCE: Tree of PHP Class Files_
             │   ├── Item.php
             │   ├── LookupItems.php
             │   ├── Result.php
-            ├── Mail/
-            │   ├── Mailer.php
             ├── Maintenance/
             │   ├── Admin/
             │   │   ├── MaintenanceScreenRights.php
@@ -1291,15 +1295,28 @@ _SOURCE: Tree of PHP Class Files_
             │   │   └── RecordSettingsExtendedStub.php
             │   │   └── RecordSettingsStub.php
             ├── SystemMails/
+            │   ├── Admin/
+            │   │   ├── Screens/
+            │   │   │   ├── SystemMailTestDevMode.php
+            │   │   ├── SystemMailAdminURLs.php
+            │   │   ├── SystemMailScreenRights.php
+            │   ├── Diagnostics/
+            │   │   ├── TestMailResult.php
+            │   │   ├── TestMailSender.php
             │   ├── MailContents/
             │   │   ├── BaseMailContent.php
             │   │   ├── MailButton.php
             │   │   ├── MailParagraph.php
             │   │   ├── MailPreformatted.php
             │   │   ├── MailSeparator.php
+            │   ├── README.md
             │   ├── SystemMail.php
             │   ├── SystemMailException.php
             │   ├── SystemMailer.php
+            │   ├── Transport/
+            │   │   ├── MailFunctionTransport.php
+            │   │   ├── SystemMailTransportInterface.php
+            │   ├── module-context.yaml
             ├── Tags/
             │   ├── Admin/
             │   │   ├── Screens/

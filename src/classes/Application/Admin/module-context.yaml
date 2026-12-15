@@ -21,6 +21,7 @@ moduleMetaData:
     - ui
     - event-handler
     - application-sets
+    - system-mails
 
 documents:
 -

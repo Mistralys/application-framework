@@ -69,8 +69,21 @@
       }
     },
     {
-      "type": "vcs",
-      "url": "https://github.com/zenorocha/clipboard.js.git"
+      "type": "package",
+      "package": {
+        "name": "zenorocha/clipboardjs",
+        "version": "v2.0.8",
+        "type": "library",
+        "source": {
+          "type": "git",
+          "url": "https://github.com/zenorocha/clipboard.js.git",
+          "reference": "v2.0.8"
+        },
+        "dist": {
+          "type": "zip",
+          "url": "https://github.com/zenorocha/clipboard.js/archive/refs/tags/v2.0.8.zip"
+        }
+      }
     }
   ],
   "minimum-stability": "dev",
@@ -92,7 +105,7 @@
     "mistralys/variable-hasher": ">=1.0.0",
     "mistralys/version-parser": ">=2.1.1",
     "pear/http_request2": "^v2.5.1",
-    "phpmailer/phpmailer": "^v6.9.1",
+    "phpmailer/phpmailer": "^7.5",
     "mistralys/simple_html_dom": "^2.0",
     "shuchkin/simplexlsxgen": ">=1.4.14",
     "shuchkin/simplexlsx": ">=1.1.13",
@@ -103,7 +116,7 @@
     "desandro/masonry": "v4.2.2",
     "marcj/css-element-queries": "^1.2.2",
     "hybridauth/hybridauth": "^3.8.2",
-    "league/commonmark": "^2.6.0",
+    "league/commonmark": "^2.10.9",
     "zenorocha/clipboardjs": "v2.0.8",
     "apereo/phpcas": ">=1.6.2",
     "select2/select2": "^4.1.0-rc.0",
@@ -128,12 +141,10 @@
   },
   "config": {
     "platform": {
-      "php": "8.4.27"
+      "php": "8.4.28"
     },
     "allow-plugins": {
-      "php-http/discovery": true,
-      "composer/installers": true,
-      "oomphinc/composer-installers-extender": true
+      "php-http/discovery": true
     }
   },
   "scripts": {

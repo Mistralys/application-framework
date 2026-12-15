@@ -1,6 +1,6 @@
 # Application Framework Changelog
 
-## v7.9.0 - **WIP; UNRELEASED** (Breaking-L)
+## v7.10.0 - **WIP; UNRELEASED** (Breaking-L)
 
 - Tooling: PHPStan analysis now uses a native baseline file instead of a generated result dump.
 - Connectors: Request bodies are now sent for PATCH and DELETE requests as well as PUT and POST.
@@ -106,6 +106,76 @@ framework's own `Connectors\Request\Adapter\CurlAdapter`, instead of the stock P
 `HTTP_Request2_Adapter_Curl`. Code relying on the stock class specifically (e.g. via
 `instanceof HTTP_Request2_Adapter_Curl` checks) should account for the subclass; `CurlAdapter`
 remains a drop-in `HTTP_Request2_Adapter_Curl` for every other purpose.
+
+## v7.9.1 - Security Advisory Fix & Repository Sync (Breaking-XS)
+
+**v7.9.0 could not be installed because of open security advisories; this release fixes that.**
+The mail, HTTP, Markdown and YAML libraries are upgraded. Consuming applications must now define
+the clipboard.js package themselves; the new Composer repository sync makes that migration easy.
+
+- Dependencies: Upgraded PHPMailer, resolving its security advisories; no code changes needed.
+- Dependencies: Upgraded Guzzle and CommonMark, resolving their security advisories.
+- Dependencies: Upgraded Symfony YAML and the security advisories package.
+- Dependencies: Removed abandoned Composer installer packages; clipboard.js is now defined inline.
+- Composer: Added the repository sync, which reports and fixes repository drift in consumers.
+- Composer: `build-docs` no longer rewrites generated docs for timestamp-only changes.
+- Skills: Improved the `release-check` skill.
+
+### Breaking Changes
+
+Composer does not read repositories from dependencies, so consuming applications must define
+`zenorocha/clipboardjs` as an inline package in their own `composer.json`, like the framework does.
+A VCS-only definition still pulls in the removed extender and its installer plugin. Copy the
+definition from the framework's `composer.json`, or use the new repository sync (see the Composer
+module README) to do it, then run `composer update`.
+
+## v7.9.0 - System Mail Overhaul (Breaking-S)
+
+**System mails now actually deliver their subject and body, as HTML with a plain-text alternative.**
+Send failures are reported with a dedicated error and written to the log. Mails can be limited to
+one recipient or sent as plain text only, and a new developer screen lets you test them.
+
+- SystemMails: Fixed subject and body never reaching the sent mail.
+- SystemMails: Mails now carry an HTML body and a plain-text alternative.
+- SystemMails: Send failures throw a dedicated exception (159601 to 159608) and are logged.
+- SystemMails: Added an opt-in plain-text-only mode for callers without an HTML layer.
+- SystemMails: Added restricting a mail to one configured recipient.
+- SystemMails: Sending goes through a replaceable transport.
+- SystemMails: Subject and preheader are plain text, collapsed to one line and escaped.
+- SystemMails: Preformatted content, button labels and button URLs are escaped.
+- SystemMails: Button URLs must be https, http or mailto, otherwise error 159608 is thrown.
+- SystemMails: Plain-text paragraphs keep their line breaks.
+- SystemMails: Error messages are locale-independent English.
+- SystemMails: Added a text escaping helper; removed an unused accessor.
+- Deployment: The error mail is built even if the failure happened before the driver was available.
+- Deployment: Mail failures are also written to the PHP error log.
+- ErrorLog: Fixed error logging failing on traces with invalid UTF-8 call arguments.
+- Config: Added a system email recipients setting, returning an empty list when undefined.
+- Developer tools: Added the System mail test screen.
+- Mail: Removed the unused legacy mailer class.
+- Docs: Added the System Mails module documentation.
+
+### Breaking Changes
+
+System mails must now be created through the system mailer, and sending throws an exception on
+failure instead of returning silently. Creating the underlying mailer also throws when there are no
+recipients. Custom mail content blocks must implement the new plain-text rendering method. Button
+labels are now plain text, and button URLs other than https, http and mailto are rejected. The
+unused legacy mailer class is removed.
+
+## v7.8.1 - CAS Fixed Service URL
+
+**CAS logins now send one fixed service URL, the application root, so only that URL needs registering.**
+Users still return to the page they originally requested, and background requests no longer
+overwrite that stored return page. Login errors are also logged with their message.
+
+- CAS: The service URL sent to the CAS server is now fixed to the application root; register it.
+- Session: Background requests no longer overwrite the stored return page.
+- CAS: Users are still returned to the page they originally requested.
+- CAS: Errors during login are now logged with their message.
+- Session: Added an overridable check for authentication callback requests.
+- Session: Control characters are stripped from the return URI in log output.
+- Docs: Added a Session & Authentication document to the project manifest.
 
 ## v7.8.0 - Conditional API Parameter Rule
 

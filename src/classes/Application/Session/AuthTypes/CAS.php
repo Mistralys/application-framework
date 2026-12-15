@@ -22,6 +22,13 @@ use function AppUtils\parseURL;
  *    - <code>APP_CAS_PORT</code> The CAS server port. Default is <code>443</code>.
  *    - <code>APP_CAS_SERVER</code> URL to reach the service, e.g. <code>https://cas.example.com:443/login</code>
  *
+ * Service registration:
+ *
+ * The session sends one fixed service URL to the CAS server, as returned
+ * by {@see self::getServiceURL()} (the application root by default). Register
+ * exactly that URL with the CAS server, not a pattern. After logging in, the
+ * user is returned to the page they originally requested.
+ *
  * @package Application
  * @subpackage Sessions
  * @author Sebastian Mordziol <s.mordziol@mistralys.eu>
@@ -42,6 +49,51 @@ trait Application_Session_AuthTypes_CAS
     }
 
     private ?CAS_Client $client = null;
+
+    /**
+     * The one service URL sent to the CAS server, which must be
+     * registered exactly like this (not as a pattern) with the CAS
+     * server: the application root, with a single trailing slash.
+     *
+     * The URL must point to a dispatcher that authenticates the user,
+     * otherwise the ticket sent back by the CAS server is never validated.
+     * Applications whose root dispatcher does not authenticate can
+     * override this method.
+     *
+     * @return string
+     */
+    public function getServiceURL() : string
+    {
+        return rtrim(APP_URL, '/').'/';
+    }
+
+    /**
+     * Whether the current request is the callback from the CAS server,
+     * i.e. it carries a non-empty service ticket in its query string.
+     *
+     * The query string of <code>REQUEST_URI</code> is parsed instead of
+     * reading <code>$_GET</code>, because the phpCAS client constructor
+     * removes the ticket from <code>$_GET</code>, which would make the
+     * result depend on whether the client has been initialized already.
+     *
+     * @return bool
+     */
+    protected function isAuthenticationCallbackRequest() : bool
+    {
+        $query = parse_url((string)($_SERVER['REQUEST_URI'] ?? ''), PHP_URL_QUERY);
+
+        if(!is_string($query) || $query === '')
+        {
+            return false;
+        }
+
+        $params = array();
+        parse_str($query, $params);
+
+        $ticket = $params[Application_Session_AuthTypes_CASInterface::REQUEST_PARAM_TICKET] ?? null;
+
+        return is_string($ticket) && $ticket !== '';
+    }
 
     public function getClient() : CAS_Client
     {
@@ -79,6 +131,16 @@ trait Application_Session_AuthTypes_CAS
                 $baseURL,
                 false
             );
+
+            $serviceURL = $this->getServiceURL();
+            $this->log('CAS Service URL: '.$serviceURL);
+
+            phpCAS::setFixedServiceURL($serviceURL);
+
+            // Keep the ticket in the URL: phpCAS would otherwise redirect to the
+            // service URL (the root) and lose the page. The session's redirect
+            // to the stored return URI removes the ticket.
+            phpCAS::setNoClearTicketsFromUrl();
 
             phpCAS::SetNoCasServerValidation();
 
@@ -124,7 +186,17 @@ trait Application_Session_AuthTypes_CAS
         }
         catch (CAS_GracefullTerminationException $e)
         {
-            Application::exit('CAS authentication redirect (graceful termination).');
+            $message = $e->getMessage();
+
+            if($message !== '')
+            {
+                $this->log('CAS graceful termination: '.$message);
+            }
+
+            Application::exit(
+                'CAS authentication redirect (graceful termination).'.
+                ($message !== '' ? ' '.$message : '')
+            );
         }
 
         $this->log('User is authenticated.');

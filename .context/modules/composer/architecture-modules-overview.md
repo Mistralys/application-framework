@@ -269,9 +269,9 @@ class ModuleJsonExportGenerator
 ```php
 namespace Application\Composer\ModulesOverview;
 
-use AppUtils\FileHelper\FileInfo as FileInfo;
 use AppUtils\FileHelper\FolderInfo as FolderInfo;
 use Application\Composer\BuildMessages as BuildMessages;
+use Application\Composer\GeneratedFileWriter as GeneratedFileWriter;
 
 /**
  * Orchestrates the module overview generation workflow.
