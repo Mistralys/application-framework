@@ -1,111 +1,37 @@
 # Application Framework Changelog
 
-## v7.10.0 - **WIP; UNRELEASED** (Breaking-L)
+## v7.10.0 - Connector TLS Verification & Namespace Move (Breaking-L)
 
-- Tooling: PHPStan analysis now uses a native baseline file instead of a generated result dump.
-- Connectors: Request bodies are now sent for PATCH and DELETE requests as well as PUT and POST.
+**Connectors now verify TLS certificates by default, so requests to servers with invalid certificates fail.**
+The legacy connector classes moved into a namespace, and a Rector config migrates consuming code.
+Connectors also gained PATCH and HEAD support, per-request expected response codes, and transport
+failures that surface as exceptions. App settings changes are now validated and logged.
+
+- Connectors: TLS verification is now on by default, with global and per-request overrides.
+- Connectors: Added a runtime setting that disables TLS verification without a deployment.
+- Connectors: Moved the legacy `Connectors_*` classes into a namespace, with a Rector migration config.
+- Connectors: Added PATCH and HEAD request support.
+- Connectors: Request bodies are now sent for PATCH, DELETE and custom methods; PUT is no longer chunked.
+- Connectors: Transport failures now surface as `ConnectorException`, with the elapsed time available.
 - Connectors: Expected response codes can now be overridden per request and per method class.
-- Connectors: Live requests in simulation can be forced per-request with `setLiveInSimulation()`.
-- Connectors: Transport failures are now surfaced as `ConnectorException`.
-- Connectors: `getTimeTaken()` is now readable after a transport failure, and the failure's developer info includes the elapsed time.
-- Connectors: The legacy `Connectors_*` classes were moved into the `Connectors` namespace; a Rector config migrates consuming code.
-- Connectors: `PATCH` support and `BasePatchMethod`.
-- App settings: Changes made through the `AppSettingsDevelMode` screen are now validated against the registered type and recorded in the message log via the new `AppSettingWriter` and `AppSettingValueRule`.
-- App settings: `AppSettingDef` and `AppSettingsRegistry::addSetting()` / `addSettingBool()` accept an optional `warnWhenEnabled` flag; the TLS kill switch uses it.
-- Connectors: `Connectors::createConnector()` now caches by canonical resolved class, so a short ID, the full class name and its spelling variants (letter case, leading backslash) share one instance.
-- App settings: `AppSettingWriter` now rejects integer values outside the PHP integer range.
-- App settings: `AppSettingWriter` logs re-saving an unchanged value as "rewritten, value unchanged".
-- App settings: `AppSettingWriter::delete()` is a no-op for a missing key and returns `bool`; new `deleteMany()` returns the names of the deleted settings.
-- App settings: The `AppSettingsDevelMode` edit form now lives in the testable `AppSettingsEditForm` (with `AppSettingsEditResult`); the screen delegates to it and to `deleteMany()`, escapes setting keys in its messages, and reports a bulk delete of settings that no longer exist as such instead of as an empty selection; `build()` is idempotent.
-- DBHelper: New opt-in `isPrimaryKeyTieBreakerEnabled()` hook on `DBHelper_BaseFilterCriteria` appends the primary key to the `ORDER BY`; the media collection and the message log use it (stable message-log order).
-- Connectors: `HEAD` support: `HTTPMethod::HEAD`, `makeHEAD()`/`isHEAD()` and `BaseHeadMethod`.
-- Connectors: The curl adapter now delivers bodies for `PATCH`, `DELETE` and other custom methods, and no longer sends chunked `PUT`s with a `Content-Length` header.
-- Connectors: TLS verification is now enabled by default, controlled by the new `TLSSettings` class, the `APP_CONNECTORS_TLS_VERIFY` / `APP_CONNECTORS_TLS_CA_FILE` settings, and per-request overrides (`setTLSVerification()`, `setTLSCAFile()`).
-- Connectors: TLS fallbacks are now supplied by an injectable `TLSDefaultsInterface` (default `AppConfigTLSDefaults`), and `BaseRequest::createTLSSettings()` is the overridable factory.
-- Connectors: `TLSSettings` now reports the origin of each value separately via `getVerifySource()` and `getCAFileSource()`.
-- Connectors: Problem details (RFC 9457) are now accessible via `getProblemDetail()` / `hasProblemDetail()` on `ConnectorResponse` and `ConnectorException`.
-- Connectors: `ConnectorException::getProblemDetail()` now resolves once and caches the result, like `ConnectorResponse`.
-- Connectors: `ProblemDetail` now accepts response bodies prefixed with a UTF-8 BOM.
-- Connectors: New app setting `connectors_tls_verification_disabled`, a one-way runtime kill switch that disables TLS verification for requests without an override (see the Connectors README).
-- Connectors: The request cache key now also covers the configured body and the effective expected response codes.
-- Connectors: Request serialization now keeps the configured body, expected response codes, and - for method requests - the API method name and `methodVar`.
+- Connectors: Problem details (RFC 9457) are available on responses and exceptions, BOM-prefixed bodies included.
+- Connectors: Live requests in simulation can now be forced per request.
+- Connectors: Request cache keys and serialization now cover body, expected codes and TLS settings.
+- Connectors: Connector instances are now shared across short IDs, class names and spelling variants.
+- Connectors: TLS defaults are now injectable and report the origin of each value.
+- App settings: Changes in the devel-mode screen are now validated against the setting type and logged.
+- App settings: Settings can now warn when enabled; used by the TLS kill switch.
+- App settings: Out-of-range integers are rejected, and unchanged re-saves are logged as such.
+- App settings: Deleting a missing setting is harmless, and a bulk delete is now available.
+- DBHelper: Added an opt-in primary key tie-breaker for sorting; the message log order is now stable.
+- Tooling: PHPStan analysis now uses a native baseline file.
 
 ### Breaking Changes
 
-Connectors now verify TLS certificates and host names by default. Requests to servers with
-self-signed, internal-CA or otherwise invalid certificates now fail where they previously
-succeeded. Remedies: disable verification per environment with `setConnectorsTLSVerify(false)`
-(app setting `APP_CONNECTORS_TLS_VERIFY`), per request with `setTLSVerification(false)`, or, immediately
-and without a deployment, with the runtime app setting `connectors_tls_verification_disabled`.
-The preferred fix is to provide the CA bundle via `setConnectorsTLSCAFile()` or
-`setTLSCAFile()`; a configured CA file that is missing fails with code `339010`.
-
-The protected `BaseRequest::requireResponse()` (legacy `Connectors_Request::requireResponse()`) was removed as dead code. Use `requireSendAttempted()` instead.
-
-The legacy `Connectors_*` classes were renamed and moved into the `Connectors` namespace, with no
-compatibility aliases. Consuming code must switch to the new names; `Connectors\Connectors` keeps its
-short name. The `Connectors_Connector_{ID}` lookup used for short connector IDs is unchanged. A Rector
-config applies the whole map in one run:
-
-```
-vendor/bin/rector process <paths> --config vendor/mistralys/application_framework/tools/rector/connectors-v7.9-rename.php
-```
-
-| Legacy class | New class |
-|---|---|
-| `Connectors` | `Connectors\Connectors` |
-| `Connectors_Request` | `Connectors\Request\BaseRequest` |
-| `Connectors_Request_Method` | `Connectors\Request\MethodRequest` |
-| `Connectors_Request_URL` | `Connectors\Request\URLRequest` |
-| `Connectors_Request_Cache` | `Connectors\Request\RequestCache` |
-| `Connectors_Response` | `Connectors\Response\ConnectorResponse` |
-| `Connectors_ResponseCode` | `Connectors\Response\ResponseCode` |
-| `Connectors_Connector_Method_Get` | `Connectors\Connector\Method\BaseGetMethod` |
-| `Connectors_Connector_Method_Post` | `Connectors\Connector\Method\BasePostMethod` |
-| `Connectors_Connector_Method_Put` | `Connectors\Connector\Method\BasePutMethod` |
-| `Connectors_Connector_Method_Delete` | `Connectors\Connector\Method\BaseDeleteMethod` |
-
-The request cache hash now also covers the effective TLS settings (verification and CA file),
-so cache entries keyed by the previous hash miss once.
-
-The request cache hash (`BaseRequest::getCacheHash()`) now also covers the configured body
-and the effective expected response codes, in addition to the data it already covered. Any cache
-entry keyed by the old hash is treated as a cache miss once, since its cached entry no longer
-matches the new key.
-
-The `composer analyze-save` script has been removed; use `composer analyze-baseline` instead to
-generate the PHPStan baseline file.
-
-A cached method request (`MethodRequest`) serialized with an older version of this
-framework has its real API method name restored as the raw HTTP method name instead - a
-pre-existing bug. Such a cache entry is now discarded on restore (returning `null`) rather than
-restored with the wrong method name, so it is re-fetched once instead of silently calling the
-wrong endpoint.
-
-A configured `DELETE` request body is now sent. Previously, `BaseRequest` only forwarded a
-body and POST data for `PUT` and `POST`; any body configured on a `DELETE` request was silently
-dropped. A connector relying on that behavior to configure, but not actually send, a `DELETE` body
-will now send it.
-
-`BaseGetMethod::getValidResponseCodes()` is removed. It was untyped, unused by
-any part of the framework, and superseded by the new `getExpectedResponseCodes()` hook on
-`BaseConnectorMethod`.
-
-The `AppSettingDef` properties (`$name`, `$type`, `$description`) are now private, and the new
-`$warnWhenEnabled` is private from the start. Code reading them directly must use `getName()`,
-`getType()`, `getDescription()` and `isWarnWhenEnabled()`.
-
-A transport-level failure while sending a request (`HTTP_Request2_ConnectionException` or
-`HTTP_Request2_MessageException`) is now wrapped and re-thrown as `ConnectorException` with code
-`339009`, instead of propagating as the raw PEAR exception. Code that specifically caught either
-PEAR exception type around `BaseRequest::getData()` must now catch `ConnectorException`
-and check `getCode() === BaseRequest::ERROR_TRANSPORT_FAILURE` instead.
-
-`BaseRequest::ADAPTER_CLASSES[BaseRequest::ADAPTER_CURL]` now resolves to the
-framework's own `Connectors\Request\Adapter\CurlAdapter`, instead of the stock PEAR
-`HTTP_Request2_Adapter_Curl`. Code relying on the stock class specifically (e.g. via
-`instanceof HTTP_Request2_Adapter_Curl` checks) should account for the subclass; `CurlAdapter`
-remains a drop-in `HTTP_Request2_Adapter_Curl` for every other purpose.
+Connectors now verify TLS certificates by default, and the legacy `Connectors_*` classes moved into
+the `Connectors` namespace without aliases. A Rector config migrates consuming code. See the
+[upgrade guide](docs/upgrade-guides/upgrade-v7.10.0.md) for remedies, the class map and other
+changes to adapt to.
 
 ## v7.9.1 - Security Advisory Fix & Repository Sync (Breaking-XS)
 

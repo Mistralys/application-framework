@@ -420,7 +420,7 @@ and detail.
 ## TLS Verification
 
 Requests verify the server's TLS certificate and host name by default
-(Breaking change since v7.9.0; previously verification was always off).
+(Breaking change since v7.10.0; previously verification was always off).
 The policy is handled by `Connectors\Request\TLSSettings`, which falls back
 to a `TLSDefaultsInterface` for every value without a per-request override.
 The production implementation is `AppConfigTLSDefaults` (reads the app
@@ -565,6 +565,6 @@ $proxy = new \Connectors\ProxyConfiguration(
 
 ## Migrating from legacy class names
 
-Since v7.9.0, all former `Connectors_*` classes live in the `Connectors`
+Since v7.10.0, all former `Connectors_*` classes live in the `Connectors`
 namespace. A Rector config and class map to migrate consuming projects
 are shipped in [`tools/rector/`](/tools/rector/README.md).
