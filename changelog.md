@@ -17,6 +17,10 @@ failures that surface as exceptions. App settings changes are now validated and 
 - Connectors: Problem details (RFC 9457) are available on responses and exceptions, BOM-prefixed bodies included.
 - Connectors: Live requests in simulation can now be forced per request.
 - Connectors: Request cache keys and serialization now cover body, expected codes and TLS settings.
+- Connectors: Form data is now sent as the body of PUT, PATCH and DELETE requests; combining it with an explicit body throws.
+- Connectors: Cache keys separate simulated from live requests; cached payloads keep binary bodies and HEAD response headers.
+- Connectors: Bodyless HEAD and 204 responses succeed for method requests; any transport-level failure is wrapped in `ConnectorException`.
+- App settings: The value `0` is stored and read correctly, and audit log messages are HTML-escaped.
 - Connectors: Connector instances are now shared across short IDs, class names and spelling variants.
 - Connectors: TLS defaults are now injectable and report the origin of each value.
 - App settings: Changes in the devel-mode screen are now validated against the setting type and logged.

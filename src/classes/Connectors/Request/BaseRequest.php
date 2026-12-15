@@ -51,6 +51,7 @@ abstract class BaseRequest implements Application_Interfaces_Loggable
     public const int ERROR_INVALID_METHOD = 339008;
     public const int ERROR_TRANSPORT_FAILURE = 339009;
     public const int ERROR_TLS_CA_FILE_NOT_FOUND = 339010;
+    public const int ERROR_POST_DATA_AND_BODY_CONFLICT = 339011;
 
     protected string $url;
     protected int $timeoutSeconds = 0;
@@ -678,13 +679,12 @@ abstract class BaseRequest implements Application_Interfaces_Loggable
      * a failed send - as opposed to the raw PEAR exceptions
      * `HTTP_Request2` itself throws.
      *
-     * Only `HTTP_Request2_ConnectionException` and `HTTP_Request2_MessageException`
-     * are wrapped: both represent a failure of the transport itself
-     * (e.g. an unreachable host, or a malformed response), rather
-     * than a programming error. `HTTP_Request2_LogicException` and
-     * `HTTP_Request2_NotImplementedException` (and any other
-     * throwable) propagate unchanged, since they indicate a misuse
-     * of the `HTTP_Request2` API rather than a connector failure.
+     * Every `HTTP_Request2_Exception` is wrapped, except for
+     * `HTTP_Request2_LogicException` and `HTTP_Request2_NotImplementedException`:
+     * those (and any other throwable) propagate unchanged, since they
+     * indicate a misuse of the `HTTP_Request2` API rather than a failure
+     * of the transport itself (e.g. an unreachable host, a malformed
+     * response or a truncated transfer).
      *
      * @param HTTP_Request2 $request
      * @return HTTP_Request2_Response
@@ -699,7 +699,13 @@ abstract class BaseRequest implements Application_Interfaces_Loggable
 
         try {
             return $this->executeHTTPRequest($request);
-        } catch (HTTP_Request2_ConnectionException|HTTP_Request2_MessageException $e) {
+        } catch (HTTP_Request2_LogicException|HTTP_Request2_NotImplementedException $e) {
+            // API misuse, not a transport failure: propagate unchanged.
+            throw $e;
+        } catch (HTTP_Request2_Exception $e) {
+            // Connection and message exceptions, as well as any other
+            // transport failure outside PEAR's error map (e.g. a
+            // truncated transfer, which raises the plain base class).
             // The time taken must still be recorded for a failed
             // request, since getData() never reaches its own call
             // to handleRequestCompleted() once this exception is
@@ -944,8 +950,17 @@ abstract class BaseRequest implements Application_Interfaces_Loggable
             $totalSize = 0;
 
             if (!empty($this->postData)) {
-                foreach ($this->postData as $param => $value) {
-                    $req->addPostParameter($param, $value);
+                $this->requireNoBodyConflict();
+
+                if ($this->HTTPMethod === HTTP_Request2::METHOD_POST) {
+                    foreach ($this->postData as $param => $value) {
+                        $req->addPostParameter($param, $value);
+                    }
+                } else {
+                    // HTTP_Request2 only encodes post parameters for POST
+                    // requests, so for the other methods the form data is
+                    // encoded into the body here.
+                    $this->applyFormDataAsBody($req);
                 }
 
                 $dataSize = strlen(serialize($this->postData));
@@ -955,7 +970,7 @@ abstract class BaseRequest implements Application_Interfaces_Loggable
                 $this->log(sprintf('Body data length: [%s] characters (approximate).', number_format($dataSize, 0, '.', ' ')));
             }
 
-            if (!empty($this->body)) {
+            if ($this->body !== '') {
                 $req->setBody($this->body);
 
                 $bodySize = strlen($this->body);
@@ -991,6 +1006,46 @@ abstract class BaseRequest implements Application_Interfaces_Loggable
         $this->request = $req;
 
         return $req;
+    }
+
+    /**
+     * Encodes the form data as an URL-encoded body for request methods
+     * other than POST (PUT, PATCH, DELETE).
+     *
+     * @param HTTP_Request2 $req
+     * @return void
+     */
+    private function applyFormDataAsBody(HTTP_Request2 $req): void
+    {
+        $req->setBody(http_build_query($this->postData, '', '&'));
+
+        if (empty($req->getHeaders()['content-type'])) {
+            $req->setHeader('content-type', 'application/x-www-form-urlencoded');
+        }
+    }
+
+    /**
+     * Form data and an explicit body are mutually exclusive: HTTP_Request2
+     * would silently discard one of them.
+     *
+     * @return void
+     * @throws ConnectorException
+     */
+    private function requireNoBodyConflict(): void
+    {
+        if ($this->body !== '') {
+            throw new ConnectorException(
+                $this->connector,
+                'Cannot combine form data with an explicit body.',
+                sprintf(
+                    'The [%s] request has both form data (keys: [%s]) and an explicit body. ' .
+                    'Only one of them can be sent as the request body.',
+                    $this->HTTPMethod,
+                    implode(', ', array_keys($this->postData))
+                ),
+                self::ERROR_POST_DATA_AND_BODY_CONFLICT
+            );
+        }
     }
 
     private function configureAdapter(HTTP_Request2 $req): void
@@ -1399,6 +1454,12 @@ abstract class BaseRequest implements Application_Interfaces_Loggable
             $this->getHeaders(),
             $this->url,
             $this->getConfiguredBody(),
+            // A simulated response must never satisfy a live request:
+            // a cache-enabled simulated request would otherwise store a
+            // dummy success that an otherwise identical live request
+            // (e.g. via setLiveInSimulation()) would receive without the
+            // write ever being sent.
+            $this->isLiveRequest(),
             // The expected response codes are part of the cache hash
             // even though they do not describe the request sent over
             // the wire: getData() returns a cached response without

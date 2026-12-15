@@ -21,6 +21,7 @@ use Connectors\Response\ResponseEndpointError;
 use Connectors\Response\ResponseError;
 use Connectors\Response\ResponseSerializer;
 use function AppUtils\parseURL;
+use HTTP_Request2;
 use HTTP_Request2_Response;
 use JsonException;
 
@@ -107,6 +108,16 @@ class ConnectorResponse implements Application_Interfaces_Loggable
             return;
         }
 
+        // A successful HEAD or 204 response has no body by definition,
+        // so there is no JSON envelope to validate. The status code has
+        // already been validated above.
+        if($this->isBodylessResponse($result))
+        {
+            $this->log('Bodyless response | Skipping the response envelope check.');
+            $this->looseData = true;
+            return;
+        }
+
         // method requests expect a specific return format
         if (!$this->responseData->keyExists(self::KEY_STATE))
         {
@@ -187,6 +198,15 @@ class ConnectorResponse implements Application_Interfaces_Loggable
         }
 
         return null;
+    }
+
+    private function isBodylessResponse(HTTP_Request2_Response $result) : bool
+    {
+        return trim($result->getBody()) === ''
+            && (
+                $this->request->getHTTPMethod() === HTTP_Request2::METHOD_HEAD
+                || $result->getStatus() === 204
+            );
     }
 
     private function extractDataFromBody(string $body) : ArrayDataCollection

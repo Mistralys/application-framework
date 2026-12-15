@@ -18,10 +18,13 @@ use Connectors\Request\BaseRequest;
 use Connectors\Request\HTTPMethod;
 use Connectors\Request\TLSDefaultsInterface;
 use Connectors\Request\TLSSettings;
+use Connectors\Request\MethodRequest;
 use Connectors\Request\URLRequest;
+use Connectors\Response\ResponseSerializer;
 use Connectors\Response\ConnectorResponse;
 use HTTP_Request2;
 use HTTP_Request2_ConnectionException;
+use HTTP_Request2_Exception;
 use HTTP_Request2_LogicException;
 use HTTP_Request2_MessageException;
 use HTTP_Request2_Response;
@@ -47,6 +50,7 @@ use function boot_define;
 class RequestSendingTest extends ApplicationTestCase
 {
     public const BASE_ENDPOINT_URL = APP_URL . '/request-tests/endpoint-json-200.php';
+    private const BASE_URL_FOR_CACHE = 'https://mistralys.eu/api/endpoint';
 
     /**
      * @return array<int,array{0:string}>
@@ -79,7 +83,88 @@ class RequestSendingTest extends ApplicationTestCase
 
         $built = $request->exposeCreateRequest();
 
-        $this->assertSame(array('foo' => 'bar'), $this->getPostParams($built));
+        // What counts is the body that goes over the wire: HTTP_Request2
+        // only encodes post parameters for POST requests.
+        $this->assertSame('foo=bar', $built->getBody());
+        $this->assertSame('application/x-www-form-urlencoded', $built->getHeaders()['content-type']);
+    }
+
+    #[DataProvider('provideBodyCarryingMethods')]
+    public function test_postDataWithExplicitBody_rejected(string $method) : void
+    {
+        $request = $this->createRequestInstance($method, array('foo' => 'bar'));
+        $request->setBody('{"a":1}');
+
+        try {
+            $request->exposeCreateRequest();
+            $this->fail('Expected a ConnectorException.');
+        } catch (ConnectorException $e) {
+            $this->assertSame(BaseRequest::ERROR_POST_DATA_AND_BODY_CONFLICT, $e->getCode());
+        }
+    }
+
+    #[DataProvider('provideBodyCarryingMethods')]
+    public function test_bodyZeroString_sentUnchanged(string $method) : void
+    {
+        $request = $this->createRequestInstance($method);
+        $request->setBody('0');
+
+        $this->assertSame('0', $request->exposeCreateRequest()->getBody());
+    }
+
+    public function test_cacheHash_differsBetweenSimulatedAndLiveRequests() : void
+    {
+        $connector = new StubConnector();
+        $connector->setSimulation(true);
+
+        $simulated = $this->createRecordingRequest($connector);
+        $live = $this->createRecordingRequest($connector);
+        $live->setLiveInSimulation();
+
+        $this->assertNotSame($simulated->getCacheHash(), $live->getCacheHash());
+    }
+
+    public function test_getData_unmappedTransportException_wrappedAsConnectorException() : void
+    {
+        $request = $this->createRecordingRequest(new StubConnector());
+        $request->setExceptionToThrow(new HTTP_Request2_Exception('Truncated transfer'));
+
+        try {
+            $request->getData();
+            $this->fail('Expected a ConnectorException.');
+        } catch (ConnectorException $e) {
+            $this->assertSame(BaseRequest::ERROR_TRANSPORT_FAILURE, $e->getCode());
+        }
+    }
+
+    public function test_methodRequest_headAndNoContentSucceedWithoutBody() : void
+    {
+        $head = new MethodRequest(new StubConnector(), self::BASE_ENDPOINT_URL, 'ping');
+        $head->setHTTPMethod(HTTPMethod::HEAD);
+        $head->setExpectedResponseCodes(200);
+
+        $this->assertFalse((new ConnectorResponse($head, $this->createCraftedResponse(200)))->isError());
+
+        $patch = new MethodRequest(new StubConnector(), self::BASE_ENDPOINT_URL, 'ping');
+        $patch->setHTTPMethod(HTTPMethod::PATCH);
+        $patch->setExpectedResponseCodes(204);
+
+        $this->assertFalse((new ConnectorResponse($patch, $this->createCraftedResponse(204)))->isError());
+    }
+
+    public function test_responseSerializer_roundTripsHeaders() : void
+    {
+        $request = new URLRequest(new StubConnector(), self::BASE_URL_FOR_CACHE);
+        $request->setHTTPMethod(HTTPMethod::HEAD);
+
+        $http = $this->createCraftedResponse(200);
+        $http->parseHeaderLine('ETag: "abc123"');
+        $http->parseHeaderLine('');
+
+        $restored = ResponseSerializer::unserialize(ResponseSerializer::serialize(new ConnectorResponse($request, $http)));
+
+        $this->assertNotNull($restored);
+        $this->assertSame('"abc123"', $restored->getResult()->getHeader('etag'));
     }
 
     public function test_body_notSentForGET() : void

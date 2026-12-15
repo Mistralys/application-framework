@@ -30,6 +30,7 @@ class ResponseSerializer
     public const string KEY_STATUS_MESSAGE = 'statusMessage';
     public const string KEY_BODY = 'body';
     public const string KEY_REQUEST = 'request';
+    public const string KEY_HEADERS = 'headers';
 
     public static function serialize(ConnectorResponse $response) : string
     {
@@ -37,6 +38,7 @@ class ResponseSerializer
             self::KEY_STATUS_CODE => $response->getStatusCode(),
             self::KEY_STATUS_MESSAGE => $response->getStatusMessage(),
             self::KEY_BODY => $response->getRawJSON(),
+            self::KEY_HEADERS => $response->getResult()->getHeader(),
             self::KEY_REQUEST => $response->getRequest()->serialize()
         ));
     }
@@ -80,6 +82,17 @@ class ResponseSerializer
 
         // Use the original response's body - the response object
         // will interpret it just like it did the original response.
+        // Legacy entries have no headers stored. Header names are stored
+        // lowercased by HTTP_Request2, and values are already joined.
+        foreach($data->getArray(self::KEY_HEADERS) as $name => $value)
+        {
+            if(is_string($name) && is_scalar($value)) {
+                $response->parseHeaderLine($name.': '.$value);
+            }
+        }
+
+        $response->parseHeaderLine('');
+
         $response->appendBody($data->getString(self::KEY_BODY));
 
         return new ConnectorResponse($request, $response);

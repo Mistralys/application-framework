@@ -42,6 +42,13 @@ class RequestSerializer
     public const string KEY_REQUEST_TYPE = 'requestType';
     public const string REQUEST_TYPE_METHOD = 'Method';
     public const string KEY_BODY = 'body';
+
+    /**
+     * Base64-encoded body, as bodies can hold arbitrary bytes that
+     * JSON cannot represent. {@see self::KEY_BODY} is only read for
+     * legacy payloads that stored the body as plain text.
+     */
+    public const string KEY_BODY_ENCODED = 'bodyEncoded';
     public const string KEY_EXPECTED_CODES = 'expectedCodes';
     public const string KEY_METHOD_NAME = 'methodName';
     public const string KEY_METHOD_VAR = 'methodVar';
@@ -67,7 +74,7 @@ class RequestSerializer
             self::KEY_HEADERS => $request->getHeaders(),
             self::KEY_TIMEOUT => $request->getTimeout(),
             self::KEY_HTTP_METHOD => $request->getHTTPMethod(),
-            self::KEY_BODY => $request->getConfiguredBody(),
+            self::KEY_BODY_ENCODED => base64_encode($request->getConfiguredBody()),
             // Only the explicit per-request override is persisted, never the
             // resolved effective list: baking the method/registry defaults in
             // force at serialization time would freeze them into the cache,
@@ -85,6 +92,21 @@ class RequestSerializer
         }
 
         return JSONConverter::var2json($data);
+    }
+
+    private static function restoreBody(ArrayDataCollection $data) : string
+    {
+        if($data->keyExists(self::KEY_BODY_ENCODED))
+        {
+            $decoded = base64_decode($data->getString(self::KEY_BODY_ENCODED), true);
+
+            if($decoded !== false) {
+                return $decoded;
+            }
+        }
+
+        // Legacy payloads stored the body as plain text.
+        return $data->getString(self::KEY_BODY);
     }
 
     public static function resolveRequestType(BaseRequest $request) : string
@@ -213,7 +235,7 @@ class RequestSerializer
 
         $request->setTimeout($data->getInt(self::KEY_TIMEOUT));
         $request->setHTTPMethod($data->getString(self::KEY_HTTP_METHOD));
-        $request->setBody($data->getString(self::KEY_BODY));
+        $request->setBody(self::restoreBody($data));
 
         $expectedCodes = array_map('intval', $data->getArray(self::KEY_EXPECTED_CODES));
 

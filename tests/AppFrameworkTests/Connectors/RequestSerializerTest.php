@@ -47,6 +47,35 @@ class RequestSerializerTest extends ApplicationTestCase
         $this->assertSame(array(201, 204), $restored->getExpectedResponseCodesOverride());
     }
 
+    public function test_urlRequest_roundTripsBinaryBody() : void
+    {
+        $body = "\xFF\xFE\x00invalid-utf8\x80";
+
+        $request = new URLRequest(new StubConnector(), self::BASE_URL);
+        $request->setHTTPMethod(HTTPMethod::PUT);
+        $request->setBody($body);
+
+        $restored = BaseRequest::unserialize($request->serialize());
+
+        $this->assertNotNull($restored);
+        $this->assertSame($body, $restored->getConfiguredBody());
+    }
+
+    public function test_urlRequest_legacyPlaintextBodyStillRestores() : void
+    {
+        $request = new URLRequest(new StubConnector(), self::BASE_URL);
+        $request->setBody('plain');
+
+        $data = JSONConverter::json2array($request->serialize());
+        unset($data[RequestSerializer::KEY_BODY_ENCODED]);
+        $data[RequestSerializer::KEY_BODY] = 'legacy';
+
+        $restored = BaseRequest::unserialize(JSONConverter::var2json($data));
+
+        $this->assertNotNull($restored);
+        $this->assertSame('legacy', $restored->getConfiguredBody());
+    }
+
     public function test_urlRequest_legacyPayloadRestoresWithDefaults() : void
     {
         $request = new URLRequest(new StubConnector(), self::BASE_URL);
@@ -55,6 +84,7 @@ class RequestSerializerTest extends ApplicationTestCase
             $request->serialize(),
             array(
                 RequestSerializer::KEY_BODY,
+                RequestSerializer::KEY_BODY_ENCODED,
                 RequestSerializer::KEY_EXPECTED_CODES,
                 RequestSerializer::KEY_TLS_VERIFY,
                 RequestSerializer::KEY_TLS_CA_FILE
