@@ -124,6 +124,74 @@ class RequestSendingTest extends ApplicationTestCase
         $this->assertNotSame($simulated->getCacheHash(), $live->getCacheHash());
     }
 
+    public function test_cachedResponse_usesRequestingSubclassPolicy() : void
+    {
+        $url = self::BASE_URL_FOR_CACHE . '/' . uniqid('policy', true);
+
+        $first = new IMUsedRecordingRequest(new StubConnector(), $url);
+        $first->setHTTPMethod(HTTPMethod::PATCH);
+        $first->setCacheEnabled(true, 60);
+        $first->setCannedResponse(new HTTP_Request2_Response('HTTP/1.0 226 IM Used', true, $url));
+
+        $second = new IMUsedRecordingRequest(new StubConnector(), $url);
+        $second->setHTTPMethod(HTTPMethod::PATCH);
+        $second->setCacheEnabled(true, 60);
+
+        try {
+            $first->getData();
+            $this->assertTrue($first->hasRecordedRequest());
+
+            $response = $second->getData();
+
+            $this->assertFalse($second->hasRecordedRequest(), 'The cache must answer, not the transport.');
+            $this->assertFalse($response->isError());
+            $this->assertSame(226, $response->getStatusCode());
+            $this->assertSame($second, $response->getRequest());
+        } finally {
+            @unlink($first->getCache()->getCacheFile());
+        }
+    }
+
+    public function test_responseUnserialize_withoutRequest_stillRestores() : void
+    {
+        $request = new URLRequest(new StubConnector(), self::BASE_URL_FOR_CACHE);
+        $serialized = ResponseSerializer::serialize(new ConnectorResponse($request, $this->createCraftedResponse(200)));
+
+        $restored = ConnectorResponse::unserialize($serialized);
+
+        $this->assertNotNull($restored);
+        $this->assertSame(200, $restored->getStatusCode());
+        $this->assertNotSame($request, $restored->getRequest());
+
+        $bound = ConnectorResponse::unserialize($serialized, $request);
+
+        $this->assertNotNull($bound);
+        $this->assertSame($request, $bound->getRequest());
+    }
+
+    public function test_liveInSimulation_cacheStillAnswersFromLiveEntry() : void
+    {
+        $url = self::BASE_URL_FOR_CACHE . '/' . uniqid('live', true);
+        $connector = new StubConnector();
+        $connector->setSimulation(true);
+
+        $first = new RecordingRequest($connector, $url);
+        $first->setHTTPMethod(HTTPMethod::POST)->setLiveInSimulation()->setCacheEnabled(true, 60);
+
+        $second = new RecordingRequest($connector, $url);
+        $second->setHTTPMethod(HTTPMethod::POST)->setLiveInSimulation()->setCacheEnabled(true, 60);
+
+        try {
+            $first->getData();
+            $this->assertTrue($first->hasRecordedRequest());
+
+            $second->getData();
+            $this->assertFalse($second->hasRecordedRequest(), 'An enabled cache still answers a forced-live request.');
+        } finally {
+            @unlink($first->getCache()->getCacheFile());
+        }
+    }
+
     public function test_getData_unmappedTransportException_wrappedAsConnectorException() : void
     {
         $request = $this->createRecordingRequest(new StubConnector());
@@ -576,4 +644,14 @@ final class RequestSendingTestRequest extends URLRequest
     {
         return $this->simulateResponse($request);
     }
+}
+
+/**
+ * Recording request whose PATCH accepts 226 (IM Used) as a success code.
+ */
+class IMUsedRecordingRequest extends RecordingRequest
+{
+    protected array $codesByMethod = array(
+        HTTPMethod::PATCH => array(226)
+    );
 }

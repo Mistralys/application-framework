@@ -571,9 +571,15 @@ class ConnectorResponse implements Application_Interfaces_Loggable
         return ResponseSerializer::serialize($this);
     }
     
-    public static function unserialize(string $serialized) : ?ConnectorResponse
+    /**
+     * @param string $serialized
+     * @param BaseRequest|null $request Optional request to bind the response
+     *        to, ignoring the stored request payload. See {@see ResponseSerializer::unserialize()}.
+     * @return ConnectorResponse|null
+     */
+    public static function unserialize(string $serialized, ?BaseRequest $request = null) : ?ConnectorResponse
     {
-        return ResponseSerializer::unserialize($serialized);
+        return ResponseSerializer::unserialize($serialized, $request);
     }
 
     public function getLogIdentifier(): string

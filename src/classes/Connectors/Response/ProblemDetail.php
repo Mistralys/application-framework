@@ -97,9 +97,11 @@ final class ProblemDetail
             $body = trim(substr($body, strlen(self::UTF8_BOM)));
         }
 
-        // A JSON array or scalar is not a problem document, and an
-        // empty array cannot be told apart from an empty object once
-        // decoded, so the object notation is checked up front.
+        // A JSON array or scalar is not a problem document. Once decoded,
+        // an object with integer-like member names (`{"0":"a"}`) cannot be
+        // told apart from a list, and an empty array not from an empty
+        // object, so this check on the object notation alone excludes
+        // JSON arrays.
         if(!str_starts_with($body, '{')) {
             return null;
         }
@@ -107,10 +109,6 @@ final class ProblemDetail
         try {
             $data = ConvertHelper::json2array($body);
         } catch (JSONConverterException) {
-            return null;
-        }
-
-        if($data !== array() && array_is_list($data)) {
             return null;
         }
 

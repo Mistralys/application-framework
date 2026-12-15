@@ -43,7 +43,19 @@ class ResponseSerializer
         ));
     }
 
-    public static function unserialize(string $serialized) : ?ConnectorResponse
+    /**
+     * Restores a response from its serialized form.
+     *
+     * @param string $serialized
+     * @param BaseRequest|null $request When given, the response is bound to
+     *        this request instead of the one rebuilt from the stored
+     *        `KEY_REQUEST` payload, which is then ignored. The status is
+     *        validated against this request's current policy (including
+     *        any subclass `$codesByMethod`), which a rebuilt plain request
+     *        cannot reproduce. Without it, the request is rebuilt from the payload.
+     * @return ConnectorResponse|null Null if the data is corrupt.
+     */
+    public static function unserialize(string $serialized, ?BaseRequest $request = null) : ?ConnectorResponse
     {
         $unserialized = JSONUnserializer::create($serialized, 'Unserialize cached connector response data', false)->getData();
 
@@ -54,7 +66,7 @@ class ResponseSerializer
 
         $data = ArrayDataCollection::create($unserialized);
 
-        $request = BaseRequest::unserialize($data->getString(self::KEY_REQUEST));
+        $request ??= BaseRequest::unserialize($data->getString(self::KEY_REQUEST));
         if($request === null)
         {
             return null;

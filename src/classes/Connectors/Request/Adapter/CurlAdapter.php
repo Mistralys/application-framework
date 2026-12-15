@@ -35,14 +35,24 @@ use HTTP_Request2_Adapter_Curl;
  *    while the base adapter's own `Content-Length` header is still
  *    present on the wire.
  *
- * Both defects share the same root cause and the same fix: cURL's
- * generic "upload" mode (`CURLOPT_UPLOAD`) needs to be armed, with
- * the correct verb and a known body length, for every method that
- * is not already handled correctly by the base adapter. The base
- * adapter only handles `GET` (no body), `HEAD` (no body) and `POST`
- * with a non-empty body (uses `CURLOPT_POSTFIELDS`) correctly as-is;
- * every other case - `PUT`, `PATCH`, `DELETE`, any other custom verb,
- * and `POST` with an empty body - is corrected here.
+ * The fix for defect 1 arms cURL's generic "upload" mode
+ * (`CURLOPT_UPLOAD`) with the correct verb and a known body length,
+ * for every custom verb. The fix for defect 2 only adds the missing
+ * `CURLOPT_INFILESIZE` to the base adapter's native `PUT` upload mode.
+ * `GET`, `HEAD` and `POST` in every form (with or without a body) are
+ * left to the base adapter: it sends `POST` via `CURLOPT_POSTFIELDS`,
+ * which announces its own content length, including `0`.
+ *
+ * Redirects: `PUT` and `POST` keep cURL's native modes, so libcurl's
+ * own redirect handling applies. A 303 switches `POST` to `GET`. A `PUT`
+ * with a body cannot follow a redirect at all: libcurl has no way to
+ * rewind the upload body and fails with "necessary data rewind was not
+ * possible", surfacing as a transport failure (verified by
+ * `RequestMethodsLiveHTTPTest::test_redirect303SwitchesToGet()`).
+ * Custom verbs are sent with `CURLOPT_CUSTOMREQUEST` and keep their
+ * verb on any redirect, exactly like the stock adapter. Adding redirect
+ * behaviour beyond the stock adapter is deliberately out of scope, so the
+ * retirement criterion below stays reachable.
  *
  * Upstream hooks depended on: the protected `createCurlHandle()` method
  * of `HTTP_Request2_Adapter_Curl` and the protected `contentLength` and
@@ -78,25 +88,36 @@ class CurlAdapter extends HTTP_Request2_Adapter_Curl
         // The base adapter already does the right thing for these
         // cases, so they are left untouched:
         // - GET and HEAD never carry a body.
-        // - POST with a non-empty body is sent via CURLOPT_POSTFIELDS,
-        //   which correctly announces its own content length.
+        // - POST, with or without a body, is sent via CURLOPT_POSTFIELDS,
+        //   which announces its own content length, including 0.
         $handledByBase =
             HTTP_Request2::METHOD_GET === $method
             || HTTP_Request2::METHOD_HEAD === $method
-            || (HTTP_Request2::METHOD_POST === $method && $this->contentLength > 0);
+            || HTTP_Request2::METHOD_POST === $method;
 
-        if (!$handledByBase) {
-            // The base class's docblock still types this as a legacy
-            // PHP 5-era `resource`, but `curl_init()` has returned a
-            // `CurlHandle` object since PHP 8.0 - which is the only
-            // shape `curl_setopt_array()`'s own stub accepts.
-            /** @var \CurlHandle $ch */
-            curl_setopt_array($ch, array(
-                CURLOPT_UPLOAD => true,
-                CURLOPT_CUSTOMREQUEST => $method,
-                CURLOPT_INFILESIZE => $this->contentLength
-            ));
+        if ($handledByBase) {
+            return $ch;
         }
+
+        // The base class's docblock still types this as a legacy
+        // PHP 5-era `resource`, but `curl_init()` has returned a
+        // `CurlHandle` object since PHP 8.0 - which is the only
+        // shape `curl_setopt_array()`'s own stub accepts.
+        /** @var \CurlHandle $ch */
+        if (HTTP_Request2::METHOD_PUT === $method) {
+            // Native CURLOPT_UPLOAD is already armed by the base adapter;
+            // only the length is missing. No CURLOPT_CUSTOMREQUEST, so a
+            // 303 redirect switches to GET.
+            curl_setopt($ch, CURLOPT_INFILESIZE, $this->contentLength);
+
+            return $ch;
+        }
+
+        curl_setopt_array($ch, array(
+            CURLOPT_UPLOAD => true,
+            CURLOPT_CUSTOMREQUEST => $method,
+            CURLOPT_INFILESIZE => $this->contentLength
+        ));
 
         return $ch;
     }

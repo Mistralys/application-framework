@@ -36,6 +36,7 @@ final class MessagelogsTest extends TestCase
             $ids = $this->createEntriesWithIdenticalDate(3);
 
             $criteria = AppFactory::createMessageLog()->getFilterCriteria();
+            $criteria->selectCategory('tie-category');
             $criteria->setOrderBy('date', 'DESC');
 
             $this->assertSame(array_reverse($ids), $criteria->getIDs());
@@ -52,6 +53,7 @@ final class MessagelogsTest extends TestCase
             $ids = $this->createEntriesWithIdenticalDate(3);
 
             $criteria = AppFactory::createMessageLog()->getFilterCriteria();
+            $criteria->selectCategory('tie-category');
             $criteria->setOrderBy('date', 'ASC');
 
             $this->assertSame($ids, $criteria->getIDs());
@@ -86,9 +88,10 @@ final class MessagelogsTest extends TestCase
             $ids[] = $log->addInfo('Tie entry '.$i, 'tie-category')->getID();
         }
 
+        // Only the rows created here: the table may hold foreign rows.
         DBHelper::update(
-            'UPDATE `'.Application_Messagelogs::TABLE_NAME.'` SET `date`=:date WHERE `category`=:category',
-            array('date' => '2026-01-01 12:00:00', 'category' => 'tie-category')
+            'UPDATE `'.Application_Messagelogs::TABLE_NAME.'` SET `date`=:date WHERE `log_id` IN ('.implode(',', array_map('intval', $ids)).')',
+            array('date' => '2026-01-01 12:00:00')
         );
 
         return $ids;

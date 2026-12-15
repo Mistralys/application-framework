@@ -595,10 +595,12 @@ abstract class BaseRequest implements Application_Interfaces_Loggable
      * via the `live-requests` request parameter (see
      * {@see \Connectors\Connector\ConnectorInterface::isLiveRequestsEnabled()}).
      *
-     * Use this for a request that must always reach the remote API,
-     * even while the rest of a connector's methods are simulated -
-     * for example, to send a single write request as part of an
-     * otherwise simulated workflow.
+     * Use this to send a single write request live as part of an
+     * otherwise simulated workflow. It selects live over simulated
+     * only: when caching is enabled on the request, a valid cache entry
+     * stored by an identical live request is still returned instead of
+     * sending. A write that must always reach the remote API must
+     * therefore not enable caching.
      *
      * @param bool $enabled
      * @return $this
@@ -613,7 +615,9 @@ abstract class BaseRequest implements Application_Interfaces_Loggable
     /**
      * Whether this request must be sent live, either because
      * {@see self::setLiveInSimulation()} was used, or because the
-     * connector itself has live requests enabled.
+     * connector itself has live requests enabled. Note that an enabled
+     * cache can still answer a live request from an entry stored by an
+     * identical live request, see {@see self::setLiveInSimulation()}.
      *
      * @return bool
      */
@@ -1449,7 +1453,12 @@ abstract class BaseRequest implements Application_Interfaces_Loggable
     protected function getHashData(): array
     {
         $data = array(
-            $this->getPayload(),
+            // Query and form data are hashed as separate entries: the
+            // merged getPayload() view lets form data mask a query
+            // parameter of the same name, so requests differing only in
+            // the masked query value would share one cache entry.
+            $this->getGetData(),
+            $this->getPostData(),
             $this->getHTTPMethod(),
             $this->getHeaders(),
             $this->url,

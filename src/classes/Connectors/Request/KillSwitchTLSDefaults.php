@@ -96,11 +96,9 @@ final class KillSwitchTLSDefaults implements TLSDefaultsInterface
         {
             $settings = $this->settings ?? Application_Driver::getInstance()->getSettings();
 
-            if($settings->exists(self::APP_SETTING_DISABLE_VERIFICATION)) {
-                return $settings->getBool(self::APP_SETTING_DISABLE_VERIFICATION);
-            }
-
-            return false;
+            // A missing setting resolves to the `false` default, so no
+            // separate existence check (a second store read) is needed.
+            return $settings->getBool(self::APP_SETTING_DISABLE_VERIFICATION);
         }
         catch (Throwable $e)
         {

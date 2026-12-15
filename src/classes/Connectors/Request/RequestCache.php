@@ -143,7 +143,7 @@ class RequestCache implements Application_Interfaces_Loggable
 
         $this->log(sprintf('Fetch response | Loading the cache file [%s].', basename($file)));
 
-        $response = ConnectorResponse::unserialize(FileHelper::readContents($file));
+        $response = ConnectorResponse::unserialize(FileHelper::readContents($file), $this->request);
 
         if($response === null)
         {

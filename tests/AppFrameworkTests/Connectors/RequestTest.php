@@ -266,6 +266,14 @@ class RequestTest extends ApplicationTestCase
         $this->assertNotSame($requestA->getCacheHash(), $requestB->getCacheHash());
     }
 
+    public function test_cacheHash_separatesQueryAndFormData() : void
+    {
+        $requestA = new URLRequest(new StubConnector(), self::BASE_ENDPOINT_URL, array('id' => '3'), array('id' => '1'));
+        $requestB = new URLRequest(new StubConnector(), self::BASE_ENDPOINT_URL, array('id' => '3'), array('id' => '2'));
+
+        $this->assertNotSame($requestA->getCacheHash(), $requestB->getCacheHash());
+    }
+
     public function test_getCacheHash_differsByExpectedResponseCodes() : void
     {
         $requestA = $this->createTestMethodRequest();

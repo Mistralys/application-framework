@@ -91,6 +91,15 @@ final class ProblemDetailTest extends ApplicationTestCase
         $this->assertNull(ProblemDetail::fromJSON($body));
     }
 
+    public function test_fromJSON_integerKeyedObject() : void
+    {
+        $problem = ProblemDetail::fromJSON('{"0":"a","1":"b"}', null, false);
+
+        $this->assertNotNull($problem);
+        $this->assertSame('a', $problem->getExtension('0'));
+        $this->assertSame('b', $problem->getExtension('1'));
+    }
+
     public function test_fromJSON_bomPrefixedBody() : void
     {
         $bom = "\xEF\xBB\xBF";

@@ -78,6 +78,7 @@ use PHPUnit\Framework\Attributes\Group;
 class RequestMethodsLiveHTTPTest extends ApplicationTestCase
 {
     public const ECHO_ENDPOINT_URL = APP_URL . '/request-tests/endpoint-echo.php';
+    public const REDIRECT_ENDPOINT_URL = APP_URL . '/request-tests/endpoint-redirect.php';
 
     /**
      * @return array<string,array{0:string,1:string}>
@@ -187,6 +188,74 @@ class RequestMethodsLiveHTTPTest extends ApplicationTestCase
         $response = $request->getData();
 
         $this->assertSame(204, $response->getStatusCode());
+    }
+
+    /**
+     * @return array<string,array{0:string,1:string}>
+     */
+    public static function provideAdapterRedirectMethodCombinations(): array
+    {
+        $combinations = array();
+
+        foreach (array(BaseRequest::ADAPTER_CURL, BaseRequest::ADAPTER_SOCKETS) as $adapter) {
+            foreach (array(HTTPMethod::POST, HTTPMethod::PUT) as $method) {
+                $combinations[$adapter . '/' . $method] = array($adapter, $method);
+            }
+        }
+
+        return $combinations;
+    }
+
+    /**
+     * A 303 must be followed with GET and no body for POST and PUT,
+     * through both adapters, except PUT through curl, which fails as
+     * a transport error (documented in `CurlAdapter`; custom verbs keep their verb, as with
+     * the stock adapter, and are not covered here).
+     */
+    #[DataProvider('provideAdapterRedirectMethodCombinations')]
+    public function test_redirect303SwitchesToGet(string $adapter, string $method): void
+    {
+        $request = new URLRequest(new StubConnector(), self::REDIRECT_ENDPOINT_URL);
+        $request->setAdapter($adapter);
+        $request->setHTTPMethod($method)
+            ->setBody('{"hello":"world"}')
+            ->setContentType('application/json')
+            ->setTimeout(10);
+
+        // Documented deviation (see CurlAdapter): libcurl cannot rewind the
+        // body of a native-mode upload, so a PUT answered with a 303 fails
+        // as a transport error through the curl adapter instead of
+        // switching to GET. This is the stock adapter's behaviour.
+        if ($adapter === BaseRequest::ADAPTER_CURL && $method === HTTPMethod::PUT) {
+            try {
+                $request->getData();
+                $this->fail('Expected a transport failure.');
+            } catch (ConnectorException $e) {
+                $this->assertSame(BaseRequest::ERROR_TRANSPORT_FAILURE, $e->getCode());
+            }
+
+            return;
+        }
+
+        $echoed = $this->decodeEchoedBody($request->getData()->getBody());
+
+        $this->assertSame(HTTPMethod::GET, $echoed['method']);
+        $this->assertSame('', $echoed['body']);
+    }
+
+    #[DataProvider('provideAdapters')]
+    public function test_emptyPostBodyIsDelivered(string $adapter): void
+    {
+        $request = $this->createEchoRequest($adapter)
+            ->setHTTPMethod(HTTPMethod::POST)
+            ->setTimeout(10);
+
+        $echoed = $this->decodeEchoedBody($request->getData()->getBody());
+
+        $this->assertSame(HTTPMethod::POST, $echoed['method']);
+        $this->assertSame('', $echoed['body']);
+        $this->assertSame('0', $echoed['contentLength'], 'An empty POST must announce Content-Length: 0.');
+        $this->assertSame('', $echoed['transferEncoding']);
     }
 
     /**

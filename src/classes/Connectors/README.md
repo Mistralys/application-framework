@@ -209,7 +209,15 @@ leaving the looser defaults in place.
 The effective expected response codes are part of the data used to
 compute a request's cache hash (`Connectors\Request\BaseRequest::getCacheHash()`),
 so changing them for an otherwise identical request is treated as a
-different request for caching purposes.
+different request for caching purposes. Query data and form data are
+hashed as separate entries, so a form field cannot mask a query parameter
+of the same name.
+
+A cache hit is restored against the requesting instance
+(`ConnectorResponse::unserialize($serialized, $request)`): `getRequest()`
+returns that instance, its current status policy (including a subclass's
+`$codesByMethod`) decides validity, and the stored `request` payload is ignored.
+Without the request argument, the request is rebuilt from the payload.
 
 ## Simulation Mode
 
@@ -223,7 +231,10 @@ this is a method-level decision, since the same connector's read methods
 and write methods often need different behavior while simulating.
 
 A single request can be forced to go out live, regardless of the
-connector's simulation state, with `setLiveInSimulation()`:
+connector's simulation state, with `setLiveInSimulation()`. This selects
+live over simulated only: if caching is enabled on the request, a valid
+cache entry stored by an identical live request is still returned. A write
+that must always reach the remote API must not enable caching.
 
 ```php
 $request = $this->createMethodRequest('products/create', $data);
@@ -288,6 +299,12 @@ and a `Content-Length` header, which is invalid per RFC 9112 §6.3. See
 `CurlAdapter`'s class docblock for the full root-cause analysis. The
 socket adapter (`HTTP_Request2_Adapter_Socket`) was never affected by
 either defect, and remains available as an alternative transport.
+
+**Redirects:** PUT and POST use native cURL modes, so libcurl's own redirect
+handling applies: a 303 switches POST to GET. A PUT with a body cannot follow a
+redirect with the curl adapter, because libcurl cannot rewind the upload body;
+it fails as a transport error (`ERROR_TRANSPORT_FAILURE`). Custom verbs (PATCH,
+DELETE, ...) keep their verb on a redirect, exactly like the stock adapter.
 
 ### Keeping the curl workaround effective
 
@@ -463,7 +480,9 @@ since a tampered payload could disable verification or point to another CA file.
 `TLSSettings::fromArray()` deliberately does not validate or sign these values on
 restore. The premise is that **restored requests are never re-sent**: the only
 unserialize path is `RequestCache::fetchResponse()`, which reads the cached response
-and never executes the restored request. The supporting facts:
+and never executes the restored request. A bound read (the cache's normal path) does
+not even use the stored request: it binds the response to the live request. The
+supporting facts:
 
 - Serialized requests exist as cache files only, written by the application into
   its own storage.

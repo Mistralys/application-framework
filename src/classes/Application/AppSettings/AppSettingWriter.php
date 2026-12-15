@@ -15,9 +15,13 @@ use Application_Messagelogs;
 use DBHelper;
 
 /**
- * Audited write path for application settings: validates typed values,
- * stores or deletes the setting and records every change in the message
- * log, attributed to the current user.
+ * Audited write path for application settings: stores or deletes the
+ * setting and records every change in the message log, attributed to the
+ * current user.
+ *
+ * The writer does not validate. Callers must validate a value through
+ * {@see self::validateValue()} before passing it to {@see self::write()},
+ * as `AppSettingsEditForm` (the sole consumer) does through its value rule.
  *
  * The write and its log entry must commit together, so an open database
  * transaction is required.
@@ -74,6 +78,10 @@ class AppSettingWriter
      * like `1e3`, which reads correctly as a float. Non-finite values
      * (e.g. `1e999`) are rejected.
      *
+     * This is the single home of the typed-value rules. Callers (the
+     * settings form) invoke it before {@see self::write()}, which does
+     * not validate on its own.
+     *
      * @param string $name
      * @param string $value
      * @return string|null An error message, or null if the value is valid.
@@ -121,6 +129,9 @@ class AppSettingWriter
 
     /**
      * Stores the setting and logs the change.
+     *
+     * The value must already have passed {@see self::validateValue()};
+     * an unvalidated value is stored as given.
      *
      * @param string $name
      * @param string $value

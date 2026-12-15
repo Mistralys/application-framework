@@ -140,7 +140,7 @@ class TLSKillSwitchTest extends ApplicationTestCase
         $defaults->isVerifyEnabled();
         $defaults->getVerifySource();
 
-        $this->assertSame(1, $counting->existsCalls);
+        $this->assertSame(1, $counting->readCalls);
     }
 
     public function test_settingIsRegistered() : void
@@ -163,7 +163,7 @@ class TLSKillSwitchTest extends ApplicationTestCase
             $throwing = new class() extends DriverSettings {
                 public function __construct() {}
 
-                public function exists(string $name) : bool
+                public function getBool(string $name, bool $default = false) : bool
                 {
                     throw new RuntimeException('Store unavailable');
                 }
@@ -245,11 +245,12 @@ class TLSKillSwitchTest extends ApplicationTestCase
 }
 
 /**
- * Delegating settings that count the `exists()` reads.
+ * Delegating settings that count the store reads, which all
+ * route through `get()`.
  */
 class CountingDriverSettings extends DriverSettings
 {
-    public int $existsCalls = 0;
+    public int $readCalls = 0;
     private DriverSettings $real;
 
     public function __construct(DriverSettings $real)
@@ -257,14 +258,9 @@ class CountingDriverSettings extends DriverSettings
         $this->real = $real;
     }
 
-    public function exists(string $name) : bool
+    public function get(string $name, ?string $default = null) : ?string
     {
-        $this->existsCalls++;
-        return $this->real->exists($name);
-    }
-
-    public function getBool(string $name, bool $default = false) : bool
-    {
-        return $this->real->getBool($name, $default);
+        $this->readCalls++;
+        return $this->real->get($name, $default);
     }
 }
