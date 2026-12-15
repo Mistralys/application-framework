@@ -43,6 +43,31 @@ final class AppSettingWriterTest extends ApplicationTestCase
         $this->assertStringContainsString('changed', $this->getLastLog()->getMessage());
     }
 
+    public function test_write_zeroStringIsStoredAndRead() : void
+    {
+        $writer = new AppSettingWriter();
+
+        $writer->write(self::UNREGISTERED_KEY, '0');
+
+        $settings = Application_Driver::createSettings();
+        $this->assertTrue($settings->exists(self::UNREGISTERED_KEY));
+        $this->assertSame('0', $settings->get(self::UNREGISTERED_KEY));
+    }
+
+    public function test_write_escapesSettingNameInLogMessage() : void
+    {
+        $name = '<img src=x onerror=alert(1)>';
+
+        (new AppSettingWriter())->write($name, 'abc');
+
+        $message = $this->getLastLog()->getMessage();
+        $this->assertStringNotContainsString('<img', $message);
+        $this->assertStringContainsString('&lt;img', $message);
+
+        (new AppSettingWriter())->delete($name);
+        $this->assertStringNotContainsString('<img', $this->getLastLog()->getMessage());
+    }
+
     public function test_delete_logsAndRemoves() : void
     {
         $writer = new AppSettingWriter();

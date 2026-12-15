@@ -242,6 +242,10 @@ class AppSettingWriter
 
     private function log(string $message, bool $warning) : void
     {
+        // Setting names and values are operator-controlled, and the message
+        // log renders messages as HTML without escaping them.
+        $message = htmlspecialchars($message, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+
         $log = AppFactory::createMessageLog();
 
         if($warning) {

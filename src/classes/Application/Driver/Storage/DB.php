@@ -15,7 +15,8 @@ class Application_Driver_Storage_DB extends Application_Driver_Storage
             ->whereValue(self::COL_KEY, $name)
             ->fetchString();
 
-        if(empty($value)) {
+        // A stored '0' is a valid value, so only an empty string counts as missing.
+        if($value === '') {
             return null;
         }
 
