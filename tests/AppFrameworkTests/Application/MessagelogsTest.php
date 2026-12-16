@@ -62,6 +62,29 @@ final class MessagelogsTest extends TestCase
         }
     }
 
+    public function test_sameDateOrdering_ignoresPreExistingUnrelatedRow() : void
+    {
+        DBHelper::startTransaction();
+
+        try {
+            // A foreign row that exists before the tie entries are created.
+            $foreign = AppFactory::createMessageLog()->addInfo('Foreign entry', 'foreign-category');
+
+            $ids = $this->createEntriesWithIdenticalDate(3);
+
+            $criteria = AppFactory::createMessageLog()->getFilterCriteria();
+            $criteria->selectCategory('tie-category');
+            $criteria->setOrderBy('date', 'DESC');
+
+            $result = $criteria->getIDs();
+
+            $this->assertSame(array_reverse($ids), $result);
+            $this->assertNotContains($foreign->getID(), $result);
+        } finally {
+            DBHelper::rollbackTransaction();
+        }
+    }
+
     public function test_orderByPrimaryKeyHasNoDuplicateTieBreaker() : void
     {
         $criteria = AppFactory::createMessageLog()->getFilterCriteria();
