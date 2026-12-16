@@ -615,6 +615,49 @@ considerable upkeep for a gap that belongs to the infrastructure, and no known
 environment has it. Environments with special needs can supply their own
 policy through `TLSDefaultsInterface` (see `createTLSSettings()` above).
 
+## Request Cache Identity
+
+`BaseRequest::getCacheHash()` identifies a request for the response cache.
+Which properties take part is extracted at build time: every concrete request
+class carries the generated constants `CACHE_HASH_OWNER` and
+`CACHE_HASH_PROPERTIES` between the `/* START CACHE HASH PROPERTIES */` and
+`/* END CACHE HASH PROPERTIES */` markers, written by `composer build`
+(`composer generate-request-cache-keys` runs just this step). Nothing is
+reflected at runtime and nothing has to be registered by hand:
+
+- **Included by default:** every non-static property declared anywhere in
+  the request's class chain, including private properties of parent classes.
+  A forgotten property in a subclass causes a cache miss, never a wrong hit.
+- **Build step:** after adding, removing or excluding a property in a request class,
+  run `composer build`. The generator inserts the marker block into a new class
+  itself; commit the result. Only the block between the markers is rewritten.
+  Abstract classes get no block. Request classes are found by their `extends` clauses,
+  so importing a request class under a `use ... as` alias fails the build
+  (`RequestCacheKeysGenerator::ERROR_ALIASED_REQUEST_CLASS`). A drift test guards the
+  framework's own classes.
+  Applications generate their own classes by calling
+  `Application\Composer\ComposerScripts::doGenerateRequestCacheKeys()` from their
+  build script with their class folders, and should add the same drift test.
+- **Fails hard when missing:** hashing a class without a block of its own (not built yet,
+  or an anonymous class) throws `Connectors\ConnectorsException` with code `339014`
+  (`RequestCacheIdentity::ERROR_CACHE_KEYS_MISSING`), instead of silently reusing the
+  list of its parent class. Anonymous requests only fail if their cache is enabled.
+- **Opt-out:** mark a property with `#[ExcludeFromCacheHash]` for runtime state
+  (timers, responses, caches) or for objects that cannot be hashed. A property
+  redeclared in a subclass stays excluded if any declaration carries the attribute.
+  Trait-contributed and static properties are always skipped.
+- **Values:** scalars, null and arrays are used as they are. Enums contribute their
+  class and case. Objects implementing `CacheHashSourceInterface` contribute the
+  data they return (`TLSSettings` returns the effective policy, including the app
+  setting and kill switch state).
+- **Unhashable objects:** any other object, also inside an array, makes the hash
+  computation throw `Connectors\ConnectorsException` with code `339013`
+  (`RequestCacheIdentity::ERROR_UNHASHABLE_PROPERTY`). Either mark the property
+  with `#[ExcludeFromCacheHash]` or implement `CacheHashSourceInterface`.
+- **Derived facts:** whether the request is live, the connector class, the effective
+  expected response codes and the result of the optional `_getHashData()` hook are
+  appended to the property data.
+
 ## Configuring a Proxy Server
 
 All requests can optionally use a proxy server, which can be 
@@ -629,11 +672,6 @@ $proxy = new \Connectors\ProxyConfiguration(
 );
 ```
 
-## Migrating from legacy class names
-
-Since v7.10.0, all former `Connectors_*` classes live in the `Connectors`
-namespace. A Rector config and class map to migrate consuming projects
-are shipped in [`tools/rector/`](/tools/rector/README.md).
 ## Media Types
 
 `\Connectors\MediaType::essence()` reduces a `Content-Type` header value
@@ -645,3 +683,8 @@ classes use it, so they agree on how media types are compared.
 \Connectors\MediaType::essence('Application/JSON; charset=UTF-8'); // 'application/json'
 ```
 
+## Migrating from legacy class names
+
+Since v7.10.0, all former `Connectors_*` classes live in the `Connectors`
+namespace. A Rector config and class map to migrate consuming projects
+are shipped in [`tools/rector/`](/tools/rector/README.md).

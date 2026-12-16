@@ -25,7 +25,7 @@ use HTTP_Request2;
  * @package Connectors
  * @subpackage Request
  */
-class TLSSettings
+class TLSSettings implements CacheHashSourceInterface
 {
     public const string SOURCE_REQUEST = 'request override';
     public const string SOURCE_APP = 'app setting';
@@ -191,7 +191,9 @@ class TLSSettings
     }
 
     /**
-     * Data relevant for the request cache hash.
+     * Data relevant for the request cache hash: the effective values,
+     * including the app setting and kill switch state.
+     *
      * @return array<string,mixed>
      */
     public function getHashData() : array

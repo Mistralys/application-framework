@@ -37,6 +37,21 @@ Other changes to adapt to:
   exceptions; update any `catch` blocks around `BaseRequest::getData()`.
 - The curl adapter is now the framework's own `CurlAdapter`, a drop-in subclass of the stock one.
 - `DELETE` request bodies that were configured but silently dropped are now sent.
-- Request cache keys changed (body, response codes, TLS settings), so entries miss once; stale
-  serialized method requests are discarded on restore instead of calling the wrong endpoint.
+- Request cache keys changed (body, response codes, TLS settings, proxy, timeout, adapter), so
+  entries miss once; stale serialized method requests are discarded on restore instead of calling
+  the wrong endpoint.
+- The cache key is now derived from the request's properties. `BaseRequest::_getHashData()` is no
+  longer abstract (it is an optional hook returning `array()`), and properties declared by your
+  `BaseRequest` subclasses take part in the key automatically. Mark runtime state with
+  `#[ExcludeFromCacheHash]`. A property holding a plain object makes `getCacheHash()` throw
+  `Connectors\ConnectorsException` with code `339013`; resolve it by either adding
+  `#[ExcludeFromCacheHash]` to the property, or implementing `CacheHashSourceInterface` on the
+  object so it can describe its identity.
+- The list of hashed properties is generated at build time into every concrete request class
+  (constants `CACHE_HASH_OWNER` and `CACHE_HASH_PROPERTIES`, between marker comments). Call
+  `Application\Composer\ComposerScripts::doGenerateRequestCacheKeys()` from your build script
+  with the folders holding your request classes, run `composer build`, and commit the changed
+  classes. Hashing a request class without its own generated list throws `Connectors\ConnectorsException`
+  with code `339014`; this includes anonymous request classes, which therefore cannot be cached.
+  Consider a test that asserts `RequestCacheKeysGenerator::findOutdated()` is empty.
 - `composer analyze-save` was removed; use `composer analyze-baseline`.

@@ -20,8 +20,10 @@ use AppUtils\ConvertHelper\JSONConverter\JSONConverterException;
 use AppUtils\FileHelper_Exception;
 use Connectors\Connector\ConnectorException;
 use Connectors\Connector\ConnectorInterface;
+use Connectors\ConnectorsException;
 use Connectors\MediaType;
 use Connectors\Request\Adapter\CurlAdapter;
+use Connectors\Request\Attributes\ExcludeFromCacheHash;
 use Connectors\Response\ConnectorResponse;
 use HTTP_Request2;
 use HTTP_Request2_Adapter_Socket;
@@ -57,23 +59,39 @@ abstract class BaseRequest implements Application_Interfaces_Loggable
 
     protected string $url;
     protected int $timeoutSeconds = 0;
+    /**
+     * Excluded from the identity: the connector class is added as a derived fact.
+     */
+    #[ExcludeFromCacheHash]
     protected ConnectorInterface $connector;
     protected string $body = '';
     protected string $HTTPMethod = HTTPMethod::POST;
+    #[ExcludeFromCacheHash]
     protected ?HTTP_Request2 $request = null;
+    #[ExcludeFromCacheHash]
     private string $id;
+    #[ExcludeFromCacheHash]
     protected RequestCache $cache;
+    #[ExcludeFromCacheHash]
     protected ConnectorResponse $response;
+    #[ExcludeFromCacheHash]
     protected float $timeStart = 0.0;
+    #[ExcludeFromCacheHash]
     protected float $timeTaken = 0.0;
 
     /**
      * Whether a send was attempted, regardless of its outcome.
      * Set once the request has completed, including by a transport failure.
      */
+    #[ExcludeFromCacheHash]
     private bool $sendAttempted = false;
 
     /**
+     * Query and form data are separate identity entries: the merged
+     * {@see self::getPayload()} view lets form data mask a query
+     * parameter of the same name, so requests differing only in
+     * the masked query value would otherwise share one cache entry.
+     *
      * @var array<string,string>
      */
     protected array $postData = array();
@@ -89,6 +107,10 @@ abstract class BaseRequest implements Application_Interfaces_Loggable
     protected array $headers = array();
 
     /**
+     * Credentials set via useAuth() are part of the request identity:
+     * response headers and bodies may be user-specific, so requests
+     * differing only in their credentials must not share a cache entry.
+     *
      * @var array<string,string>|NULL
      */
     protected ?array $auth = null;
@@ -101,12 +123,18 @@ abstract class BaseRequest implements Application_Interfaces_Loggable
     /**
      * Whether this specific request must be sent live even while
      * its connector is simulating. Set via {@see self::setLiveInSimulation()}.
+     * A simulated response must never satisfy a live request: a cache-enabled
+     * simulated request would otherwise store a dummy success that an
+     * otherwise identical live request would receive without the write
+     * ever being sent.
      */
     private bool $liveInSimulation = false;
 
     /**
      * Per-request TLS verification overrides; unset values fall
-     * back to the application settings.
+     * back to the application settings. Its identity data is the
+     * effective policy: a response cached with verification disabled
+     * must never satisfy an otherwise identical request that requires it.
      */
     private TLSSettings $tlsSettings;
 
@@ -1183,20 +1211,24 @@ abstract class BaseRequest implements Application_Interfaces_Loggable
      * Valid HTTP response codes by request method. Empty by
      * default: this is an override seam for subclasses, used
      * only when a method's defaults need to deviate from
-     * {@see HTTPMethod::getDefaultSuccessCodes()}.
+     * {@see HTTPMethod::getDefaultSuccessCodes()}. Excluded from the
+     * identity: the effective expected codes are added as a derived fact.
      *
      * @var array<string,array<int,int>>
      */
+    #[ExcludeFromCacheHash]
     protected array $codesByMethod = array();
 
     /**
      * Per-request override of the expected response codes, set
      * via {@see self::setExpectedResponseCodes()}. Takes precedence
      * over {@see self::$codesByMethod} and the registry defaults
-     * when set; `null` means no override is active.
+     * when set; `null` means no override is active. Excluded from the
+     * identity: only the effective codes enter it, as a derived fact.
      *
      * @var int[]|NULL
      */
+    #[ExcludeFromCacheHash]
     private ?array $expectedResponseCodes = null;
 
     /**
@@ -1471,58 +1503,51 @@ abstract class BaseRequest implements Application_Interfaces_Loggable
     }
 
     /**
-     * Collects all internal data relevant to identify
-     * individual requests to create a hash for caching
-     * purposes.
+     * Collects all internal data relevant to identify individual
+     * requests to create a hash for caching purposes.
      *
-     * @return array<int,mixed>
+     * The data is derived by {@see RequestCacheIdentity}: all properties
+     * of the class chain take part unless marked with
+     * {@see ExcludeFromCacheHash}. The facts below are added because they
+     * are not (or not only) plain property values:
+     *
+     * - Live state: a simulated response must never satisfy a live request.
+     * - Connector class: connectors may implement a request differently.
+     * - Effective expected response codes: getData() returns a cached
+     *   response without re-validating its status against the codes
+     *   currently in force, so a request requiring exactly 201 must not
+     *   receive a 200 cached by a request with looser defaults.
+     * - The {@see self::_getHashData()} hook of subclasses.
+     *
+     * @return array<string,mixed>
+     * @throws ConnectorsException {@see RequestCacheIdentity::ERROR_UNHASHABLE_PROPERTY}
      */
     protected function getHashData(): array
     {
-        $data = array(
-            // Query and form data are hashed as separate entries: the
-            // merged getPayload() view lets form data mask a query
-            // parameter of the same name, so requests differing only in
-            // the masked query value would share one cache entry.
-            $this->getGetData(),
-            $this->getPostData(),
-            $this->getHTTPMethod(),
-            $this->getHeaders(),
-            $this->url,
-            $this->getConfiguredBody(),
-            // A simulated response must never satisfy a live request:
-            // a cache-enabled simulated request would otherwise store a
-            // dummy success that an otherwise identical live request
-            // (e.g. via setLiveInSimulation()) would receive without the
-            // write ever being sent.
-            $this->isLiveRequest(),
-            // The expected response codes are part of the cache hash
-            // even though they do not describe the request sent over
-            // the wire: getData() returns a cached response without
-            // re-validating its status against the codes currently in
-            // force, and a response is only ever stored after passing
-            // the codes in force when it was fetched. Without this in
-            // the hash, a request with looser defaults could populate
-            // the cache with e.g. a 200, and a later, otherwise identical
-            // request requiring exactly 201 would silently receive that
-            // cached 200 as a success.
-            $this->getExpectedResponseCodes(),
-            // The effective TLS settings are part of the cache hash for
-            // the same reason as the expected codes: a response cached
-            // by a request with verification disabled must never satisfy
-            // an otherwise identical request that requires verification.
-            $this->tlsSettings->getHashData(),
-            // Credentials set via useAuth() are part of the request
-            // identity: response headers and bodies may be user-specific,
-            // so requests differing only in their credentials must not
-            // share a cache entry.
-            $this->auth
-        );
+        $codes = $this->getExpectedResponseCodes();
+        sort($codes);
 
-        return array_merge($data, $this->_getHashData());
+        return RequestCacheIdentity::collect(
+            $this,
+            array(
+                'live' => $this->isLiveRequest(),
+                'connector' => get_class($this->connector),
+                'expectedCodes' => $codes,
+                'hook' => $this->_getHashData()
+            )
+        );
     }
 
-    abstract protected function _getHashData(): array;
+    /**
+     * Optional hook for subclasses to add data to the cache identity
+     * that is not held in a property.
+     *
+     * @return array<int|string,mixed>
+     */
+    protected function _getHashData(): array
+    {
+        return array();
+    }
 
 
     /**

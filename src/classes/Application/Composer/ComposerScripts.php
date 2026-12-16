@@ -18,6 +18,7 @@ use Application\CacheControl\CacheManagerException;
 use Application\Composer\IconBuilder\IconBuilder;
 use Application\Composer\KeywordGlossary\KeywordGlossaryGenerator;
 use Application\Composer\ModulesOverview\ModulesOverviewGenerator;
+use Application\Composer\RequestCacheKeys\RequestCacheKeysGenerator;
 use Application\EventHandler\OfflineEvents\Index\EventIndexer;
 use Application\Exception\ApplicationException;
 use AppUtils\FileHelper\FileInfo;
@@ -47,6 +48,7 @@ class ComposerScripts
         self::generateOpenAPISpec();
         self::generateHtaccess();
         self::generateCSSClassesJS();
+        self::generateRequestCacheKeys();
         self::rebuildIcons();
         self::updateModuleDocumentation();
     }
@@ -252,6 +254,41 @@ class ComposerScripts
         } catch (\Throwable $e) {
             error_log('API .htaccess generation failed: '.$e->getMessage());
             echo sprintf('  WARNING: API .htaccess generation failed: %s'.PHP_EOL, $e->getMessage());
+        }
+
+        echo '  DONE.'.PHP_EOL;
+    }
+
+    public static function generateRequestCacheKeys() : void
+    {
+        self::init();
+
+        $root = rtrim(FolderInfo::factory(__DIR__.'/../../../../')->getPath(), '/');
+
+        self::doGenerateRequestCacheKeys(array(
+            FolderInfo::factory($root.'/src/classes'),
+            FolderInfo::factory($root.'/tests/application/assets/classes'),
+            FolderInfo::factory($root.'/tests/AppFrameworkTestClasses')
+        ));
+    }
+
+    /**
+     * Writes the cache hash properties into the request classes found in
+     * the folders (see {@see RequestCacheKeysGenerator}). Applications with
+     * their own request classes call this from their own build script,
+     * passing their class folders.
+     *
+     * @param FolderInfo[] $folders The class folders to search recursively for request classes.
+     * @return void
+     */
+    public static function doGenerateRequestCacheKeys(array $folders) : void
+    {
+        echo '- Generating request cache hash properties...'.PHP_EOL;
+
+        $changed = (new RequestCacheKeysGenerator($folders))->generate();
+
+        foreach($changed as $class) {
+            echo sprintf('  Updated: [%s]'.PHP_EOL, $class);
         }
 
         echo '  DONE.'.PHP_EOL;

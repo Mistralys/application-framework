@@ -11,6 +11,8 @@ namespace AppFrameworkTests\Connectors;
 use Application\AppFactory;
 use Application\ConfigSettings\BaseConfigRegistry;
 use AppFrameworkTestClasses\ApplicationTestCase;
+use AppFrameworkTestClasses\Connectors\IMUsedRecordingRequest;
+use AppFrameworkTestClasses\Connectors\RequestSendingTestRequest;
 use ArgumentCountError;
 use Connectors\Connector\ConnectorException;
 use Connectors\Connector\StubConnector;
@@ -194,6 +196,14 @@ class RequestSendingTest extends ApplicationTestCase
         $this->assertNotSame($simulated->getCacheHash(), $live->getCacheHash());
     }
 
+    /**
+     * Removes the cache file a request wrote, for use in `finally` blocks.
+     */
+    private function removeCacheFile(URLRequest $request) : void
+    {
+        @unlink($request->getCache()->getCacheFile());
+    }
+
     public function test_cachedResponse_usesRequestingSubclassPolicy() : void
     {
         $url = self::BASE_URL_FOR_CACHE . '/' . uniqid('policy', true);
@@ -218,7 +228,7 @@ class RequestSendingTest extends ApplicationTestCase
             $this->assertSame(226, $response->getStatusCode());
             $this->assertSame($second, $response->getRequest());
         } finally {
-            @unlink($first->getCache()->getCacheFile());
+            $this->removeCacheFile($first);
         }
     }
 
@@ -258,7 +268,7 @@ class RequestSendingTest extends ApplicationTestCase
             $second->getData();
             $this->assertFalse($second->hasRecordedRequest(), 'An enabled cache still answers a forced-live request.');
         } finally {
-            @unlink($first->getCache()->getCacheFile());
+            $this->removeCacheFile($first);
         }
     }
 
@@ -709,37 +719,4 @@ class RequestSendingTest extends ApplicationTestCase
 
         return $request;
     }
-}
-
-/**
- * Thin test subclass exposing the protected `createRequest()` method,
- * so the body-delivery assertions above can inspect the built
- * `HTTP_Request2` instance without sending an actual HTTP request.
- */
-final class RequestSendingTestRequest extends URLRequest
-{
-    public function exposeCreateRequest() : HTTP_Request2
-    {
-        return $this->createRequest();
-    }
-
-    public function exposeCreateResponse(HTTP_Request2_Response $response) : ConnectorResponse
-    {
-        return $this->createResponse($response);
-    }
-
-    public function exposeSimulateResponse(HTTP_Request2 $request) : HTTP_Request2_Response
-    {
-        return $this->simulateResponse($request);
-    }
-}
-
-/**
- * Recording request whose PATCH accepts 226 (IM Used) as a success code.
- */
-class IMUsedRecordingRequest extends RecordingRequest
-{
-    protected array $codesByMethod = array(
-        HTTPMethod::PATCH => array(226)
-    );
 }

@@ -28,12 +28,13 @@ failures that surface as exceptions. App settings changes are now validated and 
 - App settings: The value `0` is stored and read correctly, and audit log messages are HTML-escaped.
 - Connectors: Connector instances are now shared across short IDs, class names and spelling variants.
 - Connectors: TLS defaults are now injectable and report the origin of each value.
+- Connectors: The request cache key now covers all request properties (`#[ExcludeFromCacheHash]` opts out); proxy, timeout and adapter are now part of the key, so entries miss once. The property list is generated into each request class by `composer build` (`generate-request-cache-keys`), with no runtime reflection; a class without a generated list throws `339014` when hashed.
 - App settings: Changes in the devel-mode screen are now validated against the setting type and logged.
 - App settings: Settings can now warn when enabled; used by the TLS kill switch.
 - App settings: Out-of-range integers are rejected, and unchanged re-saves are logged as such.
 - App settings: Deleting a missing setting is harmless, and a bulk delete is now available.
-- DBHelper: Added an opt-in primary key tie-breaker for sorting; the message log order is now stable.
 - App settings: `AppSettingRecord::getRole()` now returns the stored role; `COL_ROLE` pointed at a nonexistent column.
+- DBHelper: Added an opt-in primary key tie-breaker for sorting; the message log order is now stable.
 - Tooling: PHPStan analysis now uses a native baseline file.
 - Connectors: 303 redirects of POST requests are followed with GET; PUT keeps native cURL mode and fails as a transport error on a redirect.
 - Connectors: Cache keys separate query and form data; cached responses are validated against the requesting instance's response codes.
