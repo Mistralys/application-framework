@@ -24,6 +24,30 @@ final class AppSettingTest extends ApplicationTestCase
         $this->assertEquals('test_value_1', $items[0]->getDataValue());
     }
 
+    public function test_recordReturnsStoredRole() : void
+    {
+        $storage = new \Application_Driver_Storage_DB();
+
+        foreach(array('cache', 'persistent') as $role) {
+            $key = 'test_role_'.$role;
+            $storage->set($key, 'value', $role);
+
+            $filters = new AppSettingsFilterCriteria();
+
+            $items = $filters->getItemsObjects();
+
+            $found = null;
+            foreach($items as $item) {
+                if($item->getID() === $key) {
+                    $found = $item;
+                }
+            }
+
+            $this->assertNotNull($found);
+            $this->assertSame($role, $found->getRole());
+        }
+    }
+
     public function test_definition_warnWhenEnabled() : void
     {
         $registry = AppSettingsRegistry::getInstance();

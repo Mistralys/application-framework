@@ -33,6 +33,7 @@ failures that surface as exceptions. App settings changes are now validated and 
 - App settings: Out-of-range integers are rejected, and unchanged re-saves are logged as such.
 - App settings: Deleting a missing setting is harmless, and a bulk delete is now available.
 - DBHelper: Added an opt-in primary key tie-breaker for sorting; the message log order is now stable.
+- App settings: `AppSettingRecord::getRole()` now returns the stored role; `COL_ROLE` pointed at a nonexistent column.
 - Tooling: PHPStan analysis now uses a native baseline file.
 - Connectors: 303 redirects of POST requests are followed with GET; PUT keeps native cURL mode and fails as a transport error on a redirect.
 - Connectors: Cache keys separate query and form data; cached responses are validated against the requesting instance's response codes.

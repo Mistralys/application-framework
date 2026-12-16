@@ -9,6 +9,7 @@ declare(strict_types=1);
 namespace Application\AppSettings;
 
 use Application_Driver;
+use Application_Driver_Storage_DB;
 use Application_FilterCriteria_DatabaseExtended;
 use DBHelper;
 use DBHelper_StatementBuilder_ValuesContainer;
@@ -26,7 +27,7 @@ class AppSettingsFilterCriteria extends Application_FilterCriteria_DatabaseExten
     const string TABLE_NAME = 'app_settings';
     const string COL_DATA_KEY = 'data_key';
     const string COL_DATA_VALUE = 'data_value';
-    const string COL_ROLE = 'role';
+    const string COL_ROLE = Application_Driver_Storage_DB::COL_ROLE;
     const string COL_EXPIRY_DATE = 'expiry_date';
 
     protected function getSelect(): string|array
