@@ -71,6 +71,17 @@ class TLSSettingsTest extends ApplicationTestCase
         }
     }
 
+    public function test_caFile_missing_ignoredWhenVerificationDisabled() : void
+    {
+        $settings = new TLSSettings(false, __DIR__ . '/does-not-exist.pem');
+        $request = $this->createHTTPRequest();
+
+        $settings->applyTo($request, new StubConnector());
+
+        $this->assertFalse($request->getConfig('ssl_verify_peer'));
+        $this->assertNotSame(__DIR__ . '/does-not-exist.pem', $request->getConfig('ssl_cafile'));
+    }
+
     public function test_caFile_existing_appliedAsSslCafile() : void
     {
         $settings = new TLSSettings(null, __FILE__);

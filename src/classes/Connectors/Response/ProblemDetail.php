@@ -123,15 +123,26 @@ final class ProblemDetail
      * Attempts to create an instance from an HTTP response, using its
      * status as fallback for the `status` member.
      *
+     * An `application/problem+json` document is parsed for any status.
+     * Plain JSON is only considered a problem document for error
+     * statuses (400 and above), so a successful payload that happens
+     * to have a `title` member is never mistaken for one.
+     *
      * @param HTTP_Request2_Response $response
      * @return self|null `null` if the response does not contain a problem document.
      */
     public static function fromHTTPResponse(HTTP_Request2_Response $response) : ?self
     {
+        $plainJSON = !self::isProblemMediaType((string)$response->getHeader('content-type'));
+
+        if($plainJSON && $response->getStatus() < 400) {
+            return null;
+        }
+
         return self::fromJSON(
             (string)$response->getBody(),
             $response->getStatus(),
-            !self::isProblemMediaType((string)$response->getHeader('content-type'))
+            $plainJSON
         );
     }
 

@@ -156,6 +156,7 @@ class TLSSettings
      * @return void
      *
      * @throws ConnectorException {@see BaseRequest::ERROR_TLS_CA_FILE_NOT_FOUND}
+     *         (only with verification enabled)
      */
     public function applyTo(HTTP_Request2 $request, ConnectorInterface $connector) : void
     {
@@ -163,6 +164,13 @@ class TLSSettings
 
         $request->setConfig('ssl_verify_peer', $verify);
         $request->setConfig('ssl_verify_host', $verify);
+
+        // With verification disabled the CA file is irrelevant: neither
+        // checked nor applied, so the kill switch and setTLSVerification(false)
+        // can recover from a broken CA path.
+        if(!$verify) {
+            return;
+        }
 
         $caFile = $this->getCAFile();
 

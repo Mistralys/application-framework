@@ -38,6 +38,12 @@ class ConnectorResponse implements Application_Interfaces_Loggable
 {
     use Application_Traits_Loggable;
 
+    /**
+     * HTTP statuses that never carry content (RFC 9110): a method
+     * request accepts them with an empty body.
+     */
+    public const array CONTENT_FREE_STATUSES = array(204, 205, 304);
+
     public const int ERROR_INVALID_SERIALIZED_DATA = 80001;
     public const int ERROR_DATA_SET_IS_MISSING = 80002;
 
@@ -108,7 +114,8 @@ class ConnectorResponse implements Application_Interfaces_Loggable
             return;
         }
 
-        // A successful HEAD or 204 response has no body by definition,
+        // A successful HEAD or content-free response (see
+        // {@see self::CONTENT_FREE_STATUSES}) has no body by definition,
         // so there is no JSON envelope to validate. The status code has
         // already been validated above.
         if($this->isBodylessResponse($result))
@@ -205,7 +212,7 @@ class ConnectorResponse implements Application_Interfaces_Loggable
         return trim($result->getBody()) === ''
             && (
                 $this->request->getHTTPMethod() === HTTP_Request2::METHOD_HEAD
-                || $result->getStatus() === 204
+                || in_array($result->getStatus(), self::CONTENT_FREE_STATUSES, true)
             );
     }
 

@@ -143,6 +143,12 @@ $request
     ->setBodyJSON(array('name' => 'New name'));
 ```
 
+Form data on `PUT`, `PATCH` and `DELETE` requests is sent URL-encoded
+(`application/x-www-form-urlencoded`). Combining form data with any other
+content type (e.g. after `makeMultipart()`) throws a `ConnectorException` with
+`BaseRequest::ERROR_FORM_DATA_CONTENT_TYPE_MISMATCH` (`339012`); use `setBody()`
+to send other encodings.
+
 For a vendor-specific media type, call `setContentType()` after
 `setBodyJSON()` or `setBody()` to override the header:
 
@@ -206,12 +212,23 @@ class CreateProductMethod extends BasePostMethod
 empty array into it raises an `ArgumentCountError` rather than silently
 leaving the looser defaults in place.
 
+For method requests, an empty body is accepted without the JSON envelope
+check on `HEAD` requests and on the content-free statuses 204, 205 and 304
+(`ConnectorResponse::CONTENT_FREE_STATUSES`).
+
 The effective expected response codes are part of the data used to
 compute a request's cache hash (`Connectors\Request\BaseRequest::getCacheHash()`),
 so changing them for an otherwise identical request is treated as a
 different request for caching purposes. Query data and form data are
 hashed as separate entries, so a form field cannot mask a query parameter
-of the same name.
+of the same name. Credentials set with `useAuth()` are part of the hash as well.
+
+A failed cache write (e.g. a response that cannot be JSON-encoded because of
+non-UTF-8 header values, or an unwritable folder) is logged and treated as a
+cache miss; it never fails the request itself. Cache files live in the
+application's temp folder (`storage/temp`) and hold the serialized request
+(form data, headers, body), so requests carrying secrets should not enable
+caching unless `storage/` is not web-served.
 
 A cache hit is restored against the requesting instance
 (`ConnectorResponse::unserialize($serialized, $request)`): `getRequest()`
@@ -402,7 +419,8 @@ Connectors::connectorExists()
 **Detection rules:** a response with the media type `application/problem+json`
 accepts any JSON object. For other media types (e.g. plain `application/json`,
 as sent by CoMa and Pigeon), the JSON object must have a non-empty string
-`type` or `title` member. Anything else is not a problem and yields `null`.
+`type` or `title` member, and the status must be an error status (400 and
+above). Anything else is not a problem and yields `null`.
 Bodies prefixed with a UTF-8 BOM are accepted.
 
 `ConnectorException::getProblemDetail()` caches its result like the response
@@ -488,7 +506,9 @@ supporting facts:
   its own storage.
 - Tampering requires write access to that storage, a far worse compromise than
   a TLS downgrade.
-- A missing CA file still fails with error code `339010`.
+- A missing CA file still fails with error code `339010`, but only when
+  verification is enabled: with verification disabled the CA file is neither
+  checked nor applied.
 
 Any change that re-sends a restored request must revisit this decision first.
 
@@ -516,6 +536,8 @@ setting cannot be changed without a redeploy.
   `warnWhenEnabled`. Non-boolean values are rejected: only `true` or `false`
   is accepted. Re-saving an unchanged value is logged as such ("rewritten, value
   unchanged"), and deleting a setting that does not exist logs nothing.
+- **Broken CA path:** because the CA file is ignored while verification is
+  disabled, the kill switch also recovers from a missing or unreadable CA file.
 - **Precedence:** request override > kill switch > boot setting.
 - **Visibility:** the request log names `runtime kill switch` as the source of
   the verification flag, and the usual per-request "verification is DISABLED"

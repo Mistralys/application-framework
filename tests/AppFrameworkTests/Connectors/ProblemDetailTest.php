@@ -52,6 +52,23 @@ final class ProblemDetailTest extends ApplicationTestCase
         $this->assertSame('bar', $extensionsOnly->getExtension('foo'));
     }
 
+    public function test_fromHTTPResponse_plainJsonOnSuccess_returnsNull() : void
+    {
+        $this->assertNull(ProblemDetail::fromHTTPResponse(
+            $this->createResponse(200, 'application/json', '{"title":"Widget","id":5}')
+        ));
+    }
+
+    public function test_fromHTTPResponse_problemJsonOnSuccessStatus() : void
+    {
+        $problem = ProblemDetail::fromHTTPResponse(
+            $this->createResponse(200, 'application/problem+json', '{"title":"Widget"}')
+        );
+
+        $this->assertNotNull($problem);
+        $this->assertSame('Widget', $problem->getTitle());
+    }
+
     public function test_fromHTTPResponse_plainJsonWithTitle() : void
     {
         $problem = ProblemDetail::fromHTTPResponse(

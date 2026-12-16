@@ -103,6 +103,76 @@ class RequestSendingTest extends ApplicationTestCase
         }
     }
 
+    public static function provideNonPostWriteMethods() : array
+    {
+        return array(
+            array(HTTPMethod::PUT),
+            array(HTTPMethod::PATCH),
+            array(HTTPMethod::DELETE)
+        );
+    }
+
+    #[DataProvider('provideNonPostWriteMethods')]
+    public function test_postData_incompatibleContentType_rejected(string $method) : void
+    {
+        $request = $this->createRequestInstance($method, array('foo' => 'bar'));
+        $request->makeMultipart();
+
+        try {
+            $request->exposeCreateRequest();
+            $this->fail('Expected a ConnectorException.');
+        } catch (ConnectorException $e) {
+            $this->assertSame(339012, $e->getCode());
+            $this->assertSame(BaseRequest::ERROR_FORM_DATA_CONTENT_TYPE_MISMATCH, $e->getCode());
+        }
+    }
+
+    public function test_postData_urlencodedContentTypeWithCharset_sent() : void
+    {
+        $request = $this->createRequestInstance(HTTPMethod::PUT, array('foo' => 'bar'));
+        $request->setContentType('Application/X-WWW-Form-Urlencoded; charset=UTF-8');
+
+        $this->assertSame('foo=bar', $request->exposeCreateRequest()->getBody());
+    }
+
+    public function test_cacheHash_differsByAuthCredentials() : void
+    {
+        $connector = new StubConnector();
+
+        $a = $this->createRecordingRequest($connector)->useAuth('alice', 'secret');
+        $b = $this->createRecordingRequest($connector)->useAuth('bob', 'secret');
+        $c = $this->createRecordingRequest($connector)->useAuth('alice', 'secret');
+
+        $this->assertNotSame($a->getCacheHash(), $b->getCacheHash());
+        $this->assertSame($a->getCacheHash(), $c->getCacheHash());
+    }
+
+    public function test_cacheStore_nonUtf8Header_skipsCacheWrite() : void
+    {
+        $url = self::BASE_URL_FOR_CACHE . '/' . uniqid('latin1', true);
+
+        $http = new HTTP_Request2_Response('HTTP/1.0 200 OK', true, $url);
+        $http->parseHeaderLine("X-Label: caf\xE9");
+        $http->parseHeaderLine('');
+
+        // Guards the assumption that HTTP_Request2 accepts raw bytes in header values.
+        $this->assertSame("caf\xE9", $http->getHeader('x-label'));
+
+        $request = new IMUsedRecordingRequest(new StubConnector(), $url);
+        $request->setHTTPMethod(HTTPMethod::PATCH);
+        $request->setExpectedResponseCodes(200);
+        $request->setCacheEnabled(true, 60);
+        $request->setCannedResponse($http);
+
+        $response = $request->getData();
+
+        $file = $request->getCache()->getCacheFile();
+
+        $this->assertFalse($response->isError());
+        $this->assertFileDoesNotExist($file);
+        $this->assertSame(array(), glob($file . '.*.tmp') ?: array());
+    }
+
     #[DataProvider('provideBodyCarryingMethods')]
     public function test_bodyZeroString_sentUnchanged(string $method) : void
     {
@@ -218,6 +288,24 @@ class RequestSendingTest extends ApplicationTestCase
         $patch->setExpectedResponseCodes(204);
 
         $this->assertFalse((new ConnectorResponse($patch, $this->createCraftedResponse(204)))->isError());
+    }
+
+    public static function provideContentFreeStatuses() : array
+    {
+        return array(
+            array(205),
+            array(304)
+        );
+    }
+
+    #[DataProvider('provideContentFreeStatuses')]
+    public function test_methodRequest_205And304SucceedWithoutBody(int $status) : void
+    {
+        $request = new MethodRequest(new StubConnector(), self::BASE_ENDPOINT_URL, 'ping');
+        $request->setHTTPMethod(HTTPMethod::PATCH);
+        $request->setExpectedResponseCodes($status);
+
+        $this->assertFalse((new ConnectorResponse($request, $this->createCraftedResponse($status)))->isError());
     }
 
     public function test_responseSerializer_roundTripsHeaders() : void

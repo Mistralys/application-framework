@@ -52,6 +52,7 @@ abstract class BaseRequest implements Application_Interfaces_Loggable
     public const int ERROR_TRANSPORT_FAILURE = 339009;
     public const int ERROR_TLS_CA_FILE_NOT_FOUND = 339010;
     public const int ERROR_POST_DATA_AND_BODY_CONFLICT = 339011;
+    public const int ERROR_FORM_DATA_CONTENT_TYPE_MISMATCH = 339012;
 
     protected string $url;
     protected int $timeoutSeconds = 0;
@@ -1016,11 +1017,36 @@ abstract class BaseRequest implements Application_Interfaces_Loggable
      * Encodes the form data as an URL-encoded body for request methods
      * other than POST (PUT, PATCH, DELETE).
      *
+     * Only an absent content type or `application/x-www-form-urlencoded`
+     * is accepted, as any other encoding (e.g. multipart) cannot be honoured.
+     *
      * @param HTTP_Request2 $req
      * @return void
+     * @throws ConnectorException {@see self::ERROR_FORM_DATA_CONTENT_TYPE_MISMATCH}
      */
     private function applyFormDataAsBody(HTTP_Request2 $req): void
     {
+        $contentType = (string)($req->getHeaders()['content-type'] ?? '');
+
+        if ($contentType !== '') {
+            $mediaType = strtolower(trim(explode(';', $contentType)[0]));
+
+            if ($mediaType !== 'application/x-www-form-urlencoded') {
+                throw new ConnectorException(
+                    $this->connector,
+                    'Form data for PUT, PATCH and DELETE is sent URL-encoded.',
+                    sprintf(
+                        'The [%s] request has form data but the content type [%s]. ' .
+                        'Form data can only be sent as [application/x-www-form-urlencoded]; ' .
+                        'use setBody() to send other encodings.',
+                        $this->HTTPMethod,
+                        $contentType
+                    ),
+                    self::ERROR_FORM_DATA_CONTENT_TYPE_MISMATCH
+                );
+            }
+        }
+
         $req->setBody(http_build_query($this->postData, '', '&'));
 
         if (empty($req->getHeaders()['content-type'])) {
@@ -1484,7 +1510,12 @@ abstract class BaseRequest implements Application_Interfaces_Loggable
             // the same reason as the expected codes: a response cached
             // by a request with verification disabled must never satisfy
             // an otherwise identical request that requires verification.
-            $this->tlsSettings->getHashData()
+            $this->tlsSettings->getHashData(),
+            // Credentials set via useAuth() are part of the request
+            // identity: response headers and bodies may be user-specific,
+            // so requests differing only in their credentials must not
+            // share a cache entry.
+            $this->auth
         );
 
         return array_merge($data, $this->_getHashData());

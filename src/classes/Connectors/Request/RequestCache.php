@@ -13,6 +13,7 @@ use Application\Application;
 use Application_Interfaces_Loggable;
 use Application_Traits_Loggable;
 use AppUtils\FileHelper;
+use AppUtils\ConvertHelper\JSONConverter\JSONConverterException;
 use AppUtils\FileHelper_Exception;
 use Connectors\Response\ConnectorResponse;
 
@@ -100,8 +101,11 @@ class RequestCache implements Application_Interfaces_Loggable
      * target path. On POSIX systems, {@see rename()} is atomic,
      * which prevents concurrent readers from seeing partial writes.
      *
+     * The cache is an optimization: a response that cannot be serialized
+     * (e.g. non-UTF-8 header values) or written is logged and skipped,
+     * which costs a cache miss but never fails the request.
+     *
      * @param ConnectorResponse $response
-     * @throws FileHelper_Exception
      * @return $this
      */
     public function storeResponse(ConnectorResponse $response) : self
@@ -126,7 +130,16 @@ class RequestCache implements Application_Interfaces_Loggable
         // to prevent concurrent readers from seeing partial writes.
         $tempFile = $file.'.'.getmypid().'.tmp';
 
-        FileHelper::saveFile($tempFile, $response->serialize());
+        try
+        {
+            FileHelper::saveFile($tempFile, $response->serialize());
+        }
+        catch (JSONConverterException|FileHelper_Exception $e)
+        {
+            $this->log(sprintf('Store response | Skipped, could not write the cache entry: %s', $e->getMessage()));
+            @unlink($tempFile);
+            return $this;
+        }
 
         if(!rename($tempFile, $file))
         {
