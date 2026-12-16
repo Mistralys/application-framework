@@ -28,7 +28,7 @@ use AppUtils\ConvertHelper\JSONConverter;
 use AppUtils\Highlighter;
 use AppUtils\OutputBuffering;
 use Connectors\Headers\HTTPHeadersBasket;
-use Connectors_ResponseCode;
+use Connectors\Response\ResponseCode;
 use Throwable;
 use UI;
 use UI\CSSClasses;
@@ -317,14 +317,14 @@ class APIMethodDetailTmpl extends UI_Page_Template_Custom
     private function resolveHTTPStatusCodes() : array
     {
         $codes = array(
-            Connectors_ResponseCode::HTTP_OK => 'OK (successful request)',
-            Connectors_ResponseCode::HTTP_BAD_REQUEST => 'Bad request (missing or invalid parameters)',
-            Connectors_ResponseCode::HTTP_INTERNAL_SERVER_ERROR => 'Internal server error',
+            ResponseCode::HTTP_OK => 'OK (successful request)',
+            ResponseCode::HTTP_BAD_REQUEST => 'Bad request (missing or invalid parameters)',
+            ResponseCode::HTTP_INTERNAL_SERVER_ERROR => 'Internal server error',
         );
 
         if ($this->method instanceof APIKeyMethodInterface) {
-            $codes[Connectors_ResponseCode::HTTP_UNAUTHORIZED] = 'Unauthorized (invalid or unknown API key)';
-            $codes[Connectors_ResponseCode::HTTP_FORBIDDEN] = 'Forbidden (insufficient rights to call this method)';
+            $codes[ResponseCode::HTTP_UNAUTHORIZED] = 'Unauthorized (invalid or unknown API key)';
+            $codes[ResponseCode::HTTP_FORBIDDEN] = 'Forbidden (insufficient rights to call this method)';
         }
 
         $result = array();

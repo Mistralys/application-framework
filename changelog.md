@@ -1,5 +1,50 @@
 # Application Framework Changelog
 
+## v7.10.0 - Connector TLS Verification & Namespace Move (Breaking-L)
+
+**Connectors now verify TLS certificates by default, so requests to servers with invalid certificates fail.**
+The legacy connector classes moved into a namespace, and a Rector config migrates consuming code.
+Connectors also gained PATCH and HEAD support, per-request expected response codes, and transport
+failures that surface as exceptions. App settings changes are now validated and logged.
+
+- Connectors: TLS verification is now on by default, with global and per-request overrides.
+- Connectors: Added a runtime setting that disables TLS verification without a deployment.
+- Connectors: Moved the legacy `Connectors_*` classes into a namespace, with a Rector migration config.
+- Connectors: Added PATCH and HEAD request support.
+- Connectors: Request bodies are now sent for PATCH, DELETE and custom methods; PUT is no longer chunked.
+- Connectors: Transport failures now surface as `ConnectorException`, with the elapsed time available.
+- Connectors: Expected response codes can now be overridden per request and per method class.
+- Connectors: Problem details (RFC 9457) are available on responses and exceptions, BOM-prefixed bodies included.
+- Connectors: Live requests in simulation can now be forced per request.
+- Connectors: Request cache keys and serialization now cover body, expected codes and TLS settings.
+- Connectors: Form data is now sent as the body of PUT, PATCH and DELETE requests; combining it with an explicit body throws.
+- Connectors: Cache keys separate simulated from live requests; cached payloads keep binary bodies and HEAD response headers.
+- Connectors: Bodyless HEAD and 204 responses succeed for method requests; any transport-level failure is wrapped in `ConnectorException`.
+- Connectors: Cache keys include `useAuth()` credentials; a failed cache write no longer fails the request.
+- Connectors: Form data with a non-URL-encoded content type is rejected for PUT, PATCH and DELETE.
+- Connectors: A broken CA file path no longer blocks disabled TLS verification.
+- Connectors: 205 and 304 responses succeed without a body for method requests; plain-JSON problem details are only detected on error statuses.
+- App settings: The value `0` is stored and read correctly, and audit log messages are HTML-escaped.
+- Connectors: Connector instances are now shared across short IDs, class names and spelling variants.
+- Connectors: TLS defaults are now injectable and report the origin of each value.
+- App settings: Changes in the devel-mode screen are now validated against the setting type and logged.
+- App settings: Settings can now warn when enabled; used by the TLS kill switch.
+- App settings: Out-of-range integers are rejected, and unchanged re-saves are logged as such.
+- App settings: Deleting a missing setting is harmless, and a bulk delete is now available.
+- DBHelper: Added an opt-in primary key tie-breaker for sorting; the message log order is now stable.
+- Tooling: PHPStan analysis now uses a native baseline file.
+- Connectors: 303 redirects of POST requests are followed with GET; PUT keeps native cURL mode and fails as a transport error on a redirect.
+- Connectors: Cache keys separate query and form data; cached responses are validated against the requesting instance's response codes.
+- Connectors: The TLS kill switch reads the setting once per request.
+- Connectors: Problem documents with numeric member names are recognized.
+
+### Breaking Changes
+
+Connectors now verify TLS certificates by default, and the legacy `Connectors_*` classes moved into
+the `Connectors` namespace without aliases. A Rector config migrates consuming code. See the
+[upgrade guide](docs/upgrade-guides/upgrade-v7.10.0.md) for remedies, the class map and other
+changes to adapt to.
+
 ## v7.9.1 - Security Advisory Fix & Repository Sync (Breaking-XS)
 
 **v7.9.0 could not be installed because of open security advisories; this release fixes that.**

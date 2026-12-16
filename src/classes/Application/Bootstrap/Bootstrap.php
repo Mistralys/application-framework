@@ -272,6 +272,8 @@ class Application_Bootstrap
         self::registerOptionalSetting(BaseConfigRegistry::SIMULATE_SESSION, false);
         self::registerOptionalSetting(BaseConfigRegistry::API_MAX_FILE_CONTENT_SIZE, 10485760);
         self::registerOptionalSetting(BaseConfigRegistry::API_MAX_REQUEST_BODY_SIZE, 0);
+        self::registerOptionalSetting(BaseConfigRegistry::CONNECTORS_TLS_VERIFY, true);
+        self::registerOptionalSetting(BaseConfigRegistry::CONNECTORS_TLS_CA_FILE, '');
     }
     
    /**

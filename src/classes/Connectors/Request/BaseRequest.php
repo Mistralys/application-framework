@@ -1,13 +1,18 @@
 <?php
 /**
  * @package Connectors
- * @see Connectors_Request
+ * @see BaseRequest
  */
 
 declare(strict_types=1);
 
+namespace Connectors\Request;
+
 use Application\Application;
 use Application\Exception\UnexpectedInstanceException;
+use Application_Exception;
+use Application_Interfaces_Loggable;
+use Application_Traits_Loggable;
 use AppUtils\ArrayDataCollection;
 use AppUtils\ConvertHelper;
 use AppUtils\ConvertHelper\JSONConverter;
@@ -15,7 +20,16 @@ use AppUtils\ConvertHelper\JSONConverter\JSONConverterException;
 use AppUtils\FileHelper_Exception;
 use Connectors\Connector\ConnectorException;
 use Connectors\Connector\ConnectorInterface;
-use Connectors\Request\RequestSerializer;
+use Connectors\Request\Adapter\CurlAdapter;
+use Connectors\Response\ConnectorResponse;
+use HTTP_Request2;
+use HTTP_Request2_Adapter_Socket;
+use HTTP_Request2_ConnectionException;
+use HTTP_Request2_Exception;
+use HTTP_Request2_LogicException;
+use HTTP_Request2_MessageException;
+use HTTP_Request2_NotImplementedException;
+use HTTP_Request2_Response;
 use function AppUtils\parseURL;
 
 /**
@@ -26,7 +40,7 @@ use function AppUtils\parseURL;
  * @subpackage Request
  * @author Sebastian Mordziol <s.mordziol@mistralys.eu>
  */
-abstract class Connectors_Request implements Application_Interfaces_Loggable
+abstract class BaseRequest implements Application_Interfaces_Loggable
 {
     use Application_Traits_Loggable;
 
@@ -35,18 +49,28 @@ abstract class Connectors_Request implements Application_Interfaces_Loggable
     public const int ERROR_NO_REQUEST_SENT_YET = 339005;
     public const int ERROR_INVALID_DATA_VALUE = 339006;
     public const int ERROR_INVALID_METHOD = 339008;
+    public const int ERROR_TRANSPORT_FAILURE = 339009;
+    public const int ERROR_TLS_CA_FILE_NOT_FOUND = 339010;
+    public const int ERROR_POST_DATA_AND_BODY_CONFLICT = 339011;
+    public const int ERROR_FORM_DATA_CONTENT_TYPE_MISMATCH = 339012;
 
     protected string $url;
     protected int $timeoutSeconds = 0;
     protected ConnectorInterface $connector;
     protected string $body = '';
-    protected string $HTTPMethod = HTTP_Request2::METHOD_POST;
+    protected string $HTTPMethod = HTTPMethod::POST;
     protected ?HTTP_Request2 $request = null;
     private string $id;
-    protected Connectors_Request_Cache $cache;
-    protected Connectors_Response $response;
+    protected RequestCache $cache;
+    protected ConnectorResponse $response;
     protected float $timeStart = 0.0;
     protected float $timeTaken = 0.0;
+
+    /**
+     * Whether a send was attempted, regardless of its outcome.
+     * Set once the request has completed, including by a transport failure.
+     */
+    private bool $sendAttempted = false;
 
     /**
      * @var array<string,string>
@@ -74,14 +98,16 @@ abstract class Connectors_Request implements Application_Interfaces_Loggable
     protected ?array $proxyConfig = null;
 
     /**
-     * @var string[]
+     * Whether this specific request must be sent live even while
+     * its connector is simulating. Set via {@see self::setLiveInSimulation()}.
      */
-    private static array $validHTTPMethods = array(
-        HTTP_Request2::METHOD_POST,
-        HTTP_Request2::METHOD_GET,
-        HTTP_Request2::METHOD_DELETE,
-        HTTP_Request2::METHOD_PUT
-    );
+    private bool $liveInSimulation = false;
+
+    /**
+     * Per-request TLS verification overrides; unset values fall
+     * back to the application settings.
+     */
+    private TLSSettings $tlsSettings;
 
     /**
      * @param ConnectorInterface $connector
@@ -108,7 +134,8 @@ abstract class Connectors_Request implements Application_Interfaces_Loggable
 
         $this->url = $info->getNormalized();
         $this->connector = $connector;
-        $this->cache = new Connectors_Request_Cache($this);
+        $this->cache = new RequestCache($this);
+        $this->tlsSettings = $this->createTLSSettings();
         $this->id = $id ?? $this->createID();
 
         if (!empty($postData)) {
@@ -137,21 +164,21 @@ abstract class Connectors_Request implements Application_Interfaces_Loggable
 
     /**
      * Restores a request instance from a serialized package
-     * created with {@see Connectors_Request::serialize()}.
+     * created with {@see BaseRequest::serialize()}.
      *
      * LIMITATIONS: Proxy and authentication data are not
      * persisted, so if used, the request object will not be
      * directly usable.
      *
      * @param string $json
-     * @return Connectors_Request|NULL Can be null if the data is invalid, or obsolete.
+     * @return BaseRequest|NULL Can be null if the data is invalid, or obsolete.
      *
      * @throws Application_Exception
      * @throws ConnectorException
      * @throws JSONConverterException
      * @throws UnexpectedInstanceException
      */
-    public static function unserialize(string $json): ?Connectors_Request
+    public static function unserialize(string $json): ?BaseRequest
     {
         return RequestSerializer::unserialize($json);
     }
@@ -275,11 +302,14 @@ abstract class Connectors_Request implements Application_Interfaces_Loggable
     }
 
     /**
+     * Ensures a send was attempted, even if it ended in a transport
+     * failure and no response is available.
+     *
      * @throws ConnectorException
      */
-    protected function requireResponse(): void
+    protected function requireSendAttempted(): void
     {
-        if (isset($this->response)) {
+        if ($this->sendAttempted) {
             return;
         }
 
@@ -296,32 +326,40 @@ abstract class Connectors_Request implements Application_Interfaces_Loggable
     }
 
     /**
+     * Time taken by the request in seconds. Also available after a
+     * transport failure.
+     *
      * @return float
-     * @throws ConnectorException
+     * @throws ConnectorException If no send has been attempted yet.
      */
     public function getTimeTaken(): float
     {
-        $this->requireResponse();
+        $this->requireSendAttempted();
 
         return $this->timeTaken;
     }
 
     /**
-     * Sets the method to use to send the request: either
-     * POST or GET.
+     * Sets the method to use to send the request.
      *
-     * @param string $method
+     * @param string $method One of the methods in {@see HTTPMethod::getAll()}.
      * @return $this
      * @throws ConnectorException
+     *
+     * @see HTTPMethod
      */
     public function setHTTPMethod(string $method): self
     {
 
-        if (!in_array($method, self::$validHTTPMethods, true)) {
+        if (!HTTPMethod::isSupported($method)) {
             $ex = new ConnectorException(
                 $this->connector,
                 sprintf('Invalid request method [%s]', $method),
-                'The method [%s] is not a valid request method. Valid methods are available in the constants HTTP_Request2::METHOD_POST and HTTP_Request2::METHOD_GET.',
+                sprintf(
+                    'The method [%s] is not a valid request method. Valid methods are [%s].',
+                    $method,
+                    implode(', ', HTTPMethod::getAll())
+                ),
                 self::ERROR_INVALID_METHOD
             );
 
@@ -340,7 +378,16 @@ abstract class Connectors_Request implements Application_Interfaces_Loggable
      */
     public function makeGET(): self
     {
-        return $this->setHTTPMethod(HTTP_Request2::METHOD_GET);
+        return $this->setHTTPMethod(HTTPMethod::GET);
+    }
+
+    /**
+     * @return $this
+     * @throws ConnectorException
+     */
+    public function makeHEAD(): self
+    {
+        return $this->setHTTPMethod(HTTPMethod::HEAD);
     }
 
     /**
@@ -349,22 +396,64 @@ abstract class Connectors_Request implements Application_Interfaces_Loggable
      */
     public function makePOST(): self
     {
-        return $this->setHTTPMethod(HTTP_Request2::METHOD_POST);
+        return $this->setHTTPMethod(HTTPMethod::POST);
+    }
+
+    /**
+     * @return $this
+     * @throws ConnectorException
+     */
+    public function makePUT(): self
+    {
+        return $this->setHTTPMethod(HTTPMethod::PUT);
+    }
+
+    /**
+     * @return $this
+     * @throws ConnectorException
+     */
+    public function makePATCH(): self
+    {
+        return $this->setHTTPMethod(HTTPMethod::PATCH);
+    }
+
+    /**
+     * @return $this
+     * @throws ConnectorException
+     */
+    public function makeDELETE(): self
+    {
+        return $this->setHTTPMethod(HTTPMethod::DELETE);
     }
 
     public function isPOST(): bool
     {
-        return $this->isHTTPMethod(HTTP_Request2::METHOD_POST);
+        return $this->isHTTPMethod(HTTPMethod::POST);
     }
 
     public function isPUT(): bool
     {
-        return $this->isHTTPMethod(HTTP_Request2::METHOD_PUT);
+        return $this->isHTTPMethod(HTTPMethod::PUT);
     }
 
     public function isGET(): bool
     {
-        return $this->isHTTPMethod(HTTP_Request2::METHOD_GET);
+        return $this->isHTTPMethod(HTTPMethod::GET);
+    }
+
+    public function isHEAD(): bool
+    {
+        return $this->isHTTPMethod(HTTPMethod::HEAD);
+    }
+
+    public function isPATCH(): bool
+    {
+        return $this->isHTTPMethod(HTTPMethod::PATCH);
+    }
+
+    public function isDELETE(): bool
+    {
+        return $this->isHTTPMethod(HTTPMethod::DELETE);
     }
 
     public function isHTTPMethod(string $method): bool
@@ -496,22 +585,59 @@ abstract class Connectors_Request implements Application_Interfaces_Loggable
         return $this;
     }
 
-    public function getCache(): Connectors_Request_Cache
+    public function getCache(): RequestCache
     {
         return $this->cache;
     }
 
     /**
+     * Marks this request to be sent live even if the connector is
+     * in simulation mode and live requests are not otherwise enabled
+     * via the `live-requests` request parameter (see
+     * {@see \Connectors\Connector\ConnectorInterface::isLiveRequestsEnabled()}).
+     *
+     * Use this to send a single write request live as part of an
+     * otherwise simulated workflow. It selects live over simulated
+     * only: when caching is enabled on the request, a valid cache entry
+     * stored by an identical live request is still returned instead of
+     * sending. A write that must always reach the remote API must
+     * therefore not enable caching.
+     *
+     * @param bool $enabled
+     * @return $this
+     */
+    public function setLiveInSimulation(bool $enabled = true): self
+    {
+        $this->liveInSimulation = $enabled;
+
+        return $this;
+    }
+
+    /**
+     * Whether this request must be sent live, either because
+     * {@see self::setLiveInSimulation()} was used, or because the
+     * connector itself has live requests enabled. Note that an enabled
+     * cache can still answer a live request from an entry stored by an
+     * identical live request, see {@see self::setLiveInSimulation()}.
+     *
+     * @return bool
+     */
+    public function isLiveRequest(): bool
+    {
+        return $this->liveInSimulation || $this->connector->isLiveRequestsEnabled();
+    }
+
+    /**
      * Requests data from a SPIN API method.
      *
-     * @return Connectors_Response
+     * @return ConnectorResponse
      *
      * @throws ConnectorException
-     * @throws HTTP_Request2_Exception
      * @throws HTTP_Request2_LogicException
+     * @throws HTTP_Request2_NotImplementedException
      * @throws FileHelper_Exception
      */
-    public function getData(): Connectors_Response
+    public function getData(): ConnectorResponse
     {
         $url = $this->buildURL();
 
@@ -535,11 +661,10 @@ abstract class Connectors_Request implements Application_Interfaces_Loggable
 
         $request = $this->createRequest();
 
-        if (!$this->connector->isLiveRequestsEnabled()) {
+        if (!$this->isLiveRequest()) {
             $result = $this->simulateResponse($request);
         } else {
-            $this->log('Sending the live request.');
-            $result = $request->send();
+            $result = $this->sendLive($request);
         }
 
         $this->handleRequestCompleted();
@@ -550,6 +675,90 @@ abstract class Connectors_Request implements Application_Interfaces_Loggable
         $this->cache->storeResponse($response);
 
         return $response;
+    }
+
+    /**
+     * Sends the request through the transport layer, translating
+     * transport-level failures into a {@see ConnectorException} so
+     * callers only ever have to handle a single exception type for
+     * a failed send - as opposed to the raw PEAR exceptions
+     * `HTTP_Request2` itself throws.
+     *
+     * Every `HTTP_Request2_Exception` is wrapped, except for
+     * `HTTP_Request2_LogicException` and `HTTP_Request2_NotImplementedException`:
+     * those (and any other throwable) propagate unchanged, since they
+     * indicate a misuse of the `HTTP_Request2` API rather than a failure
+     * of the transport itself (e.g. an unreachable host, a malformed
+     * response or a truncated transfer).
+     *
+     * @param HTTP_Request2 $request
+     * @return HTTP_Request2_Response
+     *
+     * @throws ConnectorException
+     * @throws HTTP_Request2_LogicException
+     * @throws HTTP_Request2_NotImplementedException
+     */
+    private function sendLive(HTTP_Request2 $request): HTTP_Request2_Response
+    {
+        $this->log('Sending the live request.');
+
+        try {
+            return $this->executeHTTPRequest($request);
+        } catch (HTTP_Request2_LogicException|HTTP_Request2_NotImplementedException $e) {
+            // API misuse, not a transport failure: propagate unchanged.
+            throw $e;
+        } catch (HTTP_Request2_Exception $e) {
+            // Connection and message exceptions, as well as any other
+            // transport failure outside PEAR's error map (e.g. a
+            // truncated transfer, which raises the plain base class).
+            // The time taken must still be recorded for a failed
+            // request, since getData() never reaches its own call
+            // to handleRequestCompleted() once this exception is
+            // thrown.
+            $this->handleRequestCompleted();
+
+            $ex = new ConnectorException(
+                $this->connector,
+                'Transport failure while sending the request.',
+                sprintf(
+                    'The HTTP transport layer failed to send the request.' . PHP_EOL .
+                    'URL: [%s].' . PHP_EOL .
+                    'Method: [%s].' . PHP_EOL .
+                    'Timeout: [%s] seconds.' . PHP_EOL .
+                    'Time taken: [%s] seconds.' . PHP_EOL .
+                    'Original error message: [%s].',
+                    $request->getUrl()->getURL(),
+                    $this->HTTPMethod,
+                    $this->timeoutSeconds,
+                    number_format($this->timeTaken, 4),
+                    $e->getMessage()
+                ),
+                self::ERROR_TRANSPORT_FAILURE,
+                $e
+            );
+
+            $ex->setRequest($this);
+
+            throw $ex;
+        }
+    }
+
+    /**
+     * Executes the HTTP request and returns the raw response.
+     * This is an overridable seam: test doubles can override it
+     * to record the request that would have been sent, and/or
+     * return a canned response or throw a configured exception,
+     * without ever hitting the network.
+     *
+     * @param HTTP_Request2 $request
+     * @return HTTP_Request2_Response
+     *
+     * @throws HTTP_Request2_Exception
+     * @throws HTTP_Request2_LogicException
+     */
+    protected function executeHTTPRequest(HTTP_Request2 $request): HTTP_Request2_Response
+    {
+        return $request->send();
     }
 
     /**
@@ -564,11 +773,8 @@ abstract class Connectors_Request implements Application_Interfaces_Loggable
     {
         $this->log('Simulation mode | Creating a simulated response.');
 
-        $responseCode = 200;
-
-        if (isset($this->codesByMethod[$this->HTTPMethod])) {
-            $responseCode = $this->codesByMethod[$this->HTTPMethod][0];
-        }
+        $codes = $this->getExpectedResponseCodes();
+        $responseCode = $codes[0];
 
         return new HTTP_Request2_Response(
             'HTTP/1.0 ' . $responseCode . ' Simulation OK',
@@ -587,6 +793,7 @@ abstract class Connectors_Request implements Application_Interfaces_Loggable
         $end = microtime(true);
 
         $this->timeTaken = $end - $this->timeStart;
+        $this->sendAttempted = true;
 
         $this->log(sprintf('Time taken: [%s].', number_format($this->timeTaken, 4)));
     }
@@ -621,16 +828,16 @@ abstract class Connectors_Request implements Application_Interfaces_Loggable
      * response object.
      *
      * @param HTTP_Request2_Response $response
-     * @return Connectors_Response
+     * @return ConnectorResponse
      * @throws ConnectorException If the response code is not valid for the type of HTTP method.
      */
-    protected function createResponse(HTTP_Request2_Response $response): Connectors_Response
+    protected function createResponse(HTTP_Request2_Response $response): ConnectorResponse
     {
         if (!$this->isValidResponseCode($response->getStatus())) {
             throw $this->createResponseException($response);
         }
 
-        $this->response = new Connectors_Response($this, $response);
+        $this->response = new ConnectorResponse($this, $response);
 
         return $this->response;
     }
@@ -649,7 +856,7 @@ abstract class Connectors_Request implements Application_Interfaces_Loggable
                 'Response body (%s characters):' . PHP_EOL .
                 '%s',
                 $response->getStatus(),
-                implode(', ', $this->getCodesByMethod($this->HTTPMethod)),
+                implode(', ', $this->getExpectedResponseCodes()),
                 $response->getReasonPhrase(),
                 $response->getEffectiveUrl(),
                 strlen($body),
@@ -671,7 +878,7 @@ abstract class Connectors_Request implements Application_Interfaces_Loggable
      * @var array<string,string>
      */
     public const array ADAPTER_CLASSES = array(
-        self::ADAPTER_CURL => HTTP_Request2_Adapter_Curl::class,
+        self::ADAPTER_CURL => CurlAdapter::class,
         self::ADAPTER_SOCKETS => HTTP_Request2_Adapter_Socket::class
     );
 
@@ -716,7 +923,8 @@ abstract class Connectors_Request implements Application_Interfaces_Loggable
         $this->log('Creating and configuring request.');
         $this->log(sprintf('HTTP request method: [%s].', $this->HTTPMethod));
         $this->log(sprintf('Simulation mode: [%s]', bool2string($this->connector->isSimulationEnabled())));
-        $this->log(sprintf('Live requests: [%s] (turn on in simulation mode with parameter live-requests=yes)', bool2string($this->connector->isLiveRequestsEnabled())));
+        $this->log(sprintf('Live-in-simulation flag: [%s] (set via setLiveInSimulation()).', bool2string($this->liveInSimulation)));
+        $this->log(sprintf('Live requests: [%s] (turn on in simulation mode with parameter live-requests=yes, or setLiveInSimulation()).', bool2string($this->isLiveRequest())));
 
         $req = new HTTP_Request2($this->buildURL(), $this->HTTPMethod);
         $this->configureAdapter($req);
@@ -743,38 +951,47 @@ abstract class Connectors_Request implements Application_Interfaces_Loggable
             $req->setConfig('timeout', $this->timeoutSeconds);
         }
 
-        if ($this->isPUT() || $this->isPOST()) {
+        if (HTTPMethod::allowsBody($this->HTTPMethod)) {
             $totalSize = 0;
 
             if (!empty($this->postData)) {
-                foreach ($this->postData as $param => $value) {
-                    $req->addPostParameter($param, $value);
+                $this->requireNoBodyConflict();
+
+                if ($this->HTTPMethod === HTTP_Request2::METHOD_POST) {
+                    foreach ($this->postData as $param => $value) {
+                        $req->addPostParameter($param, $value);
+                    }
+                } else {
+                    // HTTP_Request2 only encodes post parameters for POST
+                    // requests, so for the other methods the form data is
+                    // encoded into the body here.
+                    $this->applyFormDataAsBody($req);
                 }
 
                 $dataSize = strlen(serialize($this->postData));
                 $totalSize += $dataSize;
 
-                $this->log(sprintf('Also sending data keys via POST: [%s].', implode(', ', array_keys($this->postData))));
-                $this->log(sprintf('POST data length: [%s] characters (approximate).', number_format($dataSize, 0, '.', ' ')));
+                $this->log(sprintf('Also sending data keys in the body: [%s].', implode(', ', array_keys($this->postData))));
+                $this->log(sprintf('Body data length: [%s] characters (approximate).', number_format($dataSize, 0, '.', ' ')));
             }
 
-            if (!empty($this->body)) {
+            if ($this->body !== '') {
                 $req->setBody($this->body);
 
                 $bodySize = strlen($this->body);
                 $totalSize += $bodySize;
 
-                $this->log('Also sending a body via POST.');
-                $this->log(sprintf('POST body length: [%s] characters.', number_format($bodySize, 0, '.', ' ')));
+                $this->log('Also sending a body.');
+                $this->log(sprintf('Body length: [%s] characters.', number_format($bodySize, 0, '.', ' ')));
             }
 
             $this->log(sprintf(
-                'POST total size: [%s] characters (~%s) (approximate)',
+                'Body total size: [%s] characters (~%s) (approximate)',
                 number_format($totalSize, 0, '.', ' '),
                 ConvertHelper::bytes2readable($totalSize)
             ));
 
-            $this->log('POST maximum size: [%s]', ini_get('post_max_size'));
+            $this->log('Body maximum size: [%s]', ini_get('post_max_size'));
         }
 
         // when not in a development environment, make sure
@@ -796,32 +1013,265 @@ abstract class Connectors_Request implements Application_Interfaces_Loggable
         return $req;
     }
 
+    /**
+     * Encodes the form data as an URL-encoded body for request methods
+     * other than POST (PUT, PATCH, DELETE).
+     *
+     * Only an absent content type or `application/x-www-form-urlencoded`
+     * is accepted, as any other encoding (e.g. multipart) cannot be honoured.
+     *
+     * @param HTTP_Request2 $req
+     * @return void
+     * @throws ConnectorException {@see self::ERROR_FORM_DATA_CONTENT_TYPE_MISMATCH}
+     */
+    private function applyFormDataAsBody(HTTP_Request2 $req): void
+    {
+        $contentType = (string)($req->getHeaders()['content-type'] ?? '');
+
+        if ($contentType !== '') {
+            $mediaType = strtolower(trim(explode(';', $contentType)[0]));
+
+            if ($mediaType !== 'application/x-www-form-urlencoded') {
+                throw new ConnectorException(
+                    $this->connector,
+                    'Form data for PUT, PATCH and DELETE is sent URL-encoded.',
+                    sprintf(
+                        'The [%s] request has form data but the content type [%s]. ' .
+                        'Form data can only be sent as [application/x-www-form-urlencoded]; ' .
+                        'use setBody() to send other encodings.',
+                        $this->HTTPMethod,
+                        $contentType
+                    ),
+                    self::ERROR_FORM_DATA_CONTENT_TYPE_MISMATCH
+                );
+            }
+        }
+
+        $req->setBody(http_build_query($this->postData, '', '&'));
+
+        if (empty($req->getHeaders()['content-type'])) {
+            $req->setHeader('content-type', 'application/x-www-form-urlencoded');
+        }
+    }
+
+    /**
+     * Form data and an explicit body are mutually exclusive: HTTP_Request2
+     * would silently discard one of them.
+     *
+     * @return void
+     * @throws ConnectorException
+     */
+    private function requireNoBodyConflict(): void
+    {
+        if ($this->body !== '') {
+            throw new ConnectorException(
+                $this->connector,
+                'Cannot combine form data with an explicit body.',
+                sprintf(
+                    'The [%s] request has both form data (keys: [%s]) and an explicit body. ' .
+                    'Only one of them can be sent as the request body.',
+                    $this->HTTPMethod,
+                    implode(', ', array_keys($this->postData))
+                ),
+                self::ERROR_POST_DATA_AND_BODY_CONFLICT
+            );
+        }
+    }
+
     private function configureAdapter(HTTP_Request2 $req): void
     {
         $this->log('Using the adapter [%s] for the request.', $this->adapter);
 
-        $req->setAdapter(self::ADAPTER_CLASSES[$this->adapter] ?? self::ADAPTER_CLASSES[self::ADAPTER_CURL]);
+        $adapterClass = self::ADAPTER_CLASSES[$this->adapter] ?? self::ADAPTER_CLASSES[self::ADAPTER_CURL];
+
+        // HTTP_Request2::setAdapter() mangles any class name it is
+        // given as a string that is not yet loaded and has no
+        // underscore in its name (as is the case for a namespaced
+        // class, e.g. CurlAdapter::class): it prepends its own
+        // "HTTP_Request2_Adapter_" prefix, assuming an un-namespaced
+        // PEAR-style short adapter name was passed (e.g. "curl").
+        // Instantiating the adapter here instead of passing its class
+        // name sidesteps that logic entirely, and triggers the
+        // autoloader for the namespaced class in the process.
+        $req->setAdapter(new $adapterClass());
 
         $req->setConfig('follow_redirects', true);
-        $req->setConfig('ssl_verify_peer', false);
-        $req->setConfig('ssl_verify_host', false);
+
+        $this->tlsSettings->applyTo($req, $this->connector);
+
+        $this->log($this->tlsSettings->describe());
+
+        if(!$this->tlsSettings->isVerificationEnabled()) {
+            $this->log(TLSSettings::WARNING_VERIFICATION_DISABLED);
+        }
     }
 
     /**
-     * Valid HTTP response codes by request method.
+     * Overrides the application's TLS verification setting for this
+     * request, in either direction. Controls peer and host verification.
+     *
+     * @param bool $enabled
+     * @return $this
+     */
+    public function setTLSVerification(bool $enabled): self
+    {
+        $this->tlsSettings->setVerify($enabled);
+
+        return $this;
+    }
+
+    /**
+     * Clears the override set via {@see self::setTLSVerification()},
+     * restoring the application setting.
+     *
+     * @return $this
+     */
+    public function resetTLSVerification(): self
+    {
+        $this->tlsSettings->setVerify(null);
+
+        return $this;
+    }
+
+    /**
+     * Overrides the application's CA file for this request. The file
+     * is validated when the request is built; a missing or unreadable
+     * file fails with {@see self::ERROR_TLS_CA_FILE_NOT_FOUND}.
+     *
+     * @param string $path
+     * @return $this
+     */
+    public function setTLSCAFile(string $path): self
+    {
+        $this->tlsSettings->setCAFile($path);
+
+        return $this;
+    }
+
+    /**
+     * Clears the override set via {@see self::setTLSCAFile()}.
+     *
+     * @return $this
+     */
+    public function resetTLSCAFile(): self
+    {
+        $this->tlsSettings->setCAFile(null);
+
+        return $this;
+    }
+
+    /**
+     * Creates the TLS settings of this request. This is the single place
+     * where the production TLS wiring is decided, and the seam for
+     * subclasses and tests: overrides should wrap the settings of, or
+     * call, the parent implementation.
+     *
+     * @return TLSSettings
+     */
+    protected function createTLSSettings(): TLSSettings
+    {
+        return new TLSSettings(null, null, new KillSwitchTLSDefaults(new AppConfigTLSDefaults()));
+    }
+
+    public function getTLSSettings(): TLSSettings
+    {
+        return $this->tlsSettings;
+    }
+
+    /**
+     * Valid HTTP response codes by request method. Empty by
+     * default: this is an override seam for subclasses, used
+     * only when a method's defaults need to deviate from
+     * {@see HTTPMethod::getDefaultSuccessCodes()}.
+     *
      * @var array<string,array<int,int>>
      */
-    protected array $codesByMethod = array(
-        HTTP_Request2::METHOD_GET => array(200),
-        HTTP_Request2::METHOD_DELETE => array(200, 204),
-        HTTP_Request2::METHOD_PUT => array(
-            200, // OK (general purpose)
-            201, // Created
-            202, // Accepted
-            204  // OK, Created, Accepted, Empty response content
-        ),
-        HTTP_Request2::METHOD_POST => array(200, 201, 202)
-    );
+    protected array $codesByMethod = array();
+
+    /**
+     * Per-request override of the expected response codes, set
+     * via {@see self::setExpectedResponseCodes()}. Takes precedence
+     * over {@see self::$codesByMethod} and the registry defaults
+     * when set; `null` means no override is active.
+     *
+     * @var int[]|NULL
+     */
+    private ?array $expectedResponseCodes = null;
+
+    /**
+     * Overrides the expected response codes for this request only,
+     * replacing whatever the method class's {@see self::$codesByMethod}
+     * or {@see HTTPMethod::getDefaultSuccessCodes()} would otherwise
+     * provide.
+     *
+     * At least one code must be given: spreading an empty array into
+     * this method raises an {@see ArgumentCountError} rather than
+     * silently doing nothing, since an accidental no-op here would
+     * leave the looser defaults in place, which is the very outcome
+     * this method exists to prevent.
+     *
+     * Use {@see self::resetExpectedResponseCodes()} to go back to
+     * the defaults.
+     *
+     * @param int $code
+     * @param int ...$moreCodes
+     * @return $this
+     */
+    public function setExpectedResponseCodes(int $code, int ...$moreCodes): self
+    {
+        $this->expectedResponseCodes = array_merge(array($code), $moreCodes);
+
+        return $this;
+    }
+
+    /**
+     * Clears a per-request override set with {@see self::setExpectedResponseCodes()},
+     * falling back to the method class's {@see self::$codesByMethod} override or the
+     * registry's defaults, whichever applies.
+     *
+     * @return $this
+     */
+    public function resetExpectedResponseCodes(): self
+    {
+        $this->expectedResponseCodes = null;
+
+        return $this;
+    }
+
+    /**
+     * Retrieves the effective list of HTTP response codes considered
+     * successful for this request. Precedence, from highest to lowest:
+     *
+     * 1. A per-request override set via {@see self::setExpectedResponseCodes()}.
+     * 2. A method-class override set in {@see self::$codesByMethod}.
+     * 3. The registry's own defaults, {@see HTTPMethod::getDefaultSuccessCodes()}.
+     *
+     * @return int[]
+     */
+    public function getExpectedResponseCodes(): array
+    {
+        if ($this->expectedResponseCodes !== null) {
+            return $this->expectedResponseCodes;
+        }
+
+        return $this->getCodesByMethod($this->HTTPMethod);
+    }
+
+    /**
+     * Retrieves the per-request override set via {@see self::setExpectedResponseCodes()},
+     * if any. Unlike {@see self::getExpectedResponseCodes()}, which always returns an
+     * effective list by falling back to the method class or registry defaults, this
+     * returns `null` when no explicit override is active on this request - which is
+     * what {@see \Connectors\Request\RequestSerializer} needs to persist and restore
+     * only the explicit override, rather than baking the resolved defaults into the
+     * serialized payload.
+     *
+     * @return int[]|NULL
+     */
+    public function getExpectedResponseCodesOverride(): ?array
+    {
+        return $this->expectedResponseCodes;
+    }
 
     /**
      * Checks whether the specified response code is
@@ -833,19 +1283,25 @@ abstract class Connectors_Request implements Application_Interfaces_Loggable
      */
     public function isValidResponseCode(int $code): bool
     {
-        $codes = $this->getCodesByMethod($this->HTTPMethod);
+        $codes = $this->getExpectedResponseCodes();
 
         return in_array($code, $codes);
     }
 
     /**
+     * Retrieves the list of HTTP response codes considered successful
+     * for the specified request method. An override set in
+     * {@see self::$codesByMethod} always takes precedence; otherwise
+     * the registry's own defaults are used.
+     *
+     * NOTE: This does not take a per-request override set via
+     * {@see self::setExpectedResponseCodes()} into account - use
+     * {@see self::getExpectedResponseCodes()} for the effective list.
+     *
      * @param string $method
      * @return int[]
      *
-     * @see HTTP_Request2::METHOD_GET
-     * @see HTTP_Request2::METHOD_DELETE
-     * @see HTTP_Request2::METHOD_POST
-     * @see HTTP_Request2::METHOD_PUT
+     * @see HTTPMethod::getDefaultSuccessCodes()
      */
     public function getCodesByMethod(string $method): array
     {
@@ -853,7 +1309,7 @@ abstract class Connectors_Request implements Application_Interfaces_Loggable
             return $this->codesByMethod[$method];
         }
 
-        return array(200);
+        return HTTPMethod::getDefaultSuccessCodes($method);
     }
 
     public function getConnector(): ConnectorInterface
@@ -978,6 +1434,21 @@ abstract class Connectors_Request implements Application_Interfaces_Loggable
     }
 
     /**
+     * Retrieves the body configured via {@see self::setBody()} or
+     * {@see self::setBodyJSON()}, regardless of whether the request
+     * has been sent yet. Unlike {@see self::getBody()}, which only
+     * returns the body of the actually sent {@see HTTP_Request2}
+     * instance (empty until the request is sent), this reflects the
+     * request's own configuration at any point.
+     *
+     * @return string
+     */
+    public function getConfiguredBody(): string
+    {
+        return $this->body;
+    }
+
+    /**
      * Enables or disabled the caching of the request for
      * the specified duration. If enabled, the request will
      * not be sent but the cached data used instead, as long
@@ -1008,10 +1479,43 @@ abstract class Connectors_Request implements Application_Interfaces_Loggable
     protected function getHashData(): array
     {
         $data = array(
-            $this->getPayload(),
+            // Query and form data are hashed as separate entries: the
+            // merged getPayload() view lets form data mask a query
+            // parameter of the same name, so requests differing only in
+            // the masked query value would share one cache entry.
+            $this->getGetData(),
+            $this->getPostData(),
             $this->getHTTPMethod(),
             $this->getHeaders(),
-            $this->url
+            $this->url,
+            $this->getConfiguredBody(),
+            // A simulated response must never satisfy a live request:
+            // a cache-enabled simulated request would otherwise store a
+            // dummy success that an otherwise identical live request
+            // (e.g. via setLiveInSimulation()) would receive without the
+            // write ever being sent.
+            $this->isLiveRequest(),
+            // The expected response codes are part of the cache hash
+            // even though they do not describe the request sent over
+            // the wire: getData() returns a cached response without
+            // re-validating its status against the codes currently in
+            // force, and a response is only ever stored after passing
+            // the codes in force when it was fetched. Without this in
+            // the hash, a request with looser defaults could populate
+            // the cache with e.g. a 200, and a later, otherwise identical
+            // request requiring exactly 201 would silently receive that
+            // cached 200 as a success.
+            $this->getExpectedResponseCodes(),
+            // The effective TLS settings are part of the cache hash for
+            // the same reason as the expected codes: a response cached
+            // by a request with verification disabled must never satisfy
+            // an otherwise identical request that requires verification.
+            $this->tlsSettings->getHashData(),
+            // Credentials set via useAuth() are part of the request
+            // identity: response headers and bodies may be user-specific,
+            // so requests differing only in their credentials must not
+            // share a cache entry.
+            $this->auth
         );
 
         return array_merge($data, $this->_getHashData());

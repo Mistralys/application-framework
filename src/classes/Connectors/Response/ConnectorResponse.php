@@ -2,19 +2,28 @@
 /**
  * @package Connectors
  * @subpackage Response
- * @see Connectors_Response
+ * @see ConnectorResponse
  */
 
 declare(strict_types=1);
 
+namespace Connectors\Response;
+
+use Application_Interfaces_Loggable;
+use Application_Traits_Loggable;
 use AppUtils\ArrayDataCollection;
 use AppUtils\ThrowableInfo;
 use Connectors\Connector\ConnectorException;
 use Connectors\Connector\ConnectorInterface;
+use Connectors\Request\BaseRequest;
+use Connectors\Request\MethodRequest;
 use Connectors\Response\ResponseEndpointError;
 use Connectors\Response\ResponseError;
 use Connectors\Response\ResponseSerializer;
 use function AppUtils\parseURL;
+use HTTP_Request2;
+use HTTP_Request2_Response;
+use JsonException;
 
 /**
  * Information on a single response of a connector request.
@@ -25,9 +34,15 @@ use function AppUtils\parseURL;
  * @subpackage Response
  * @author Sebastian Mordziol <s.mordziol@mistralys.eu>
  */
-class Connectors_Response implements Application_Interfaces_Loggable
+class ConnectorResponse implements Application_Interfaces_Loggable
 {
     use Application_Traits_Loggable;
+
+    /**
+     * HTTP statuses that never carry content (RFC 9110): a method
+     * request accepts them with an empty body.
+     */
+    public const array CONTENT_FREE_STATUSES = array(204, 205, 304);
 
     public const int ERROR_INVALID_SERIALIZED_DATA = 80001;
     public const int ERROR_DATA_SET_IS_MISSING = 80002;
@@ -50,7 +65,7 @@ class Connectors_Response implements Application_Interfaces_Loggable
     public const int RETURNCODE_ERROR_RESPONSE = 400003;
     public const int RETURNCODE_WRONG_STATUSCODE = 400004;
 
-    protected Connectors_Request $request;
+    protected BaseRequest $request;
     protected HTTP_Request2_Response $result;
     protected ConnectorInterface $connector;
     private ?ThrowableInfo $exception = null;
@@ -66,8 +81,10 @@ class Connectors_Response implements Application_Interfaces_Loggable
      */
     protected ?ResponseError $error = null;
     private bool $looseData = false;
+    private ?ProblemDetail $problemDetail = null;
+    private bool $problemDetailResolved = false;
 
-    public function __construct(Connectors_Request $request, HTTP_Request2_Response $result)
+    public function __construct(BaseRequest $request, HTTP_Request2_Response $result)
     {
         $this->request = $request;
         $this->result = $result;
@@ -90,9 +107,20 @@ class Connectors_Response implements Application_Interfaces_Loggable
 
         // Only method requests have the "state" key, so any data extracted
         // from the response must be considered loose data.
-        if(!$request instanceof Connectors_Request_Method || $this->isError())
+        if(!$request instanceof MethodRequest || $this->isError())
         {
             $this->log('Loose data detected.');
+            $this->looseData = true;
+            return;
+        }
+
+        // A successful HEAD or content-free response (see
+        // {@see self::CONTENT_FREE_STATUSES}) has no body by definition,
+        // so there is no JSON envelope to validate. The status code has
+        // already been validated above.
+        if($this->isBodylessResponse($result))
+        {
+            $this->log('Bodyless response | Skipping the response envelope check.');
             $this->looseData = true;
             return;
         }
@@ -148,7 +176,7 @@ class Connectors_Response implements Application_Interfaces_Loggable
      * and exception details are present.
      *
      * @return ThrowableInfo|null
-     * @deprecated Use {@see Connectors_Response::getError()} and {@see ResponseEndpointError::getEndpointError()} instead.
+     * @deprecated Use {@see ConnectorResponse::getError()} and {@see ResponseEndpointError::getEndpointError()} instead.
      */
     public function getEndpointException() : ?ThrowableInfo
     {
@@ -168,7 +196,7 @@ class Connectors_Response implements Application_Interfaces_Loggable
 
     /**
      * @return ResponseError|null
-     * @deprecated Use {@see Connectors_Response::getError()} and {@see ResponseEndpointError::getEndpointError()} instead.
+     * @deprecated Use {@see ConnectorResponse::getError()} and {@see ResponseEndpointError::getEndpointError()} instead.
      */
     public function getEndpointError() : ?ResponseError
     {
@@ -177,6 +205,15 @@ class Connectors_Response implements Application_Interfaces_Loggable
         }
 
         return null;
+    }
+
+    private function isBodylessResponse(HTTP_Request2_Response $result) : bool
+    {
+        return trim($result->getBody()) === ''
+            && (
+                $this->request->getHTTPMethod() === HTTP_Request2::METHOD_HEAD
+                || in_array($result->getStatus(), self::CONTENT_FREE_STATUSES, true)
+            );
     }
 
     private function extractDataFromBody(string $body) : ArrayDataCollection
@@ -249,7 +286,7 @@ class Connectors_Response implements Application_Interfaces_Loggable
         return ArrayDataCollection::create();
     }
     
-    public function getRequest() : Connectors_Request
+    public function getRequest() : BaseRequest
     {
         return $this->request;
     }
@@ -389,7 +426,7 @@ class Connectors_Response implements Application_Interfaces_Loggable
     * to be used for verification purposes only.
     * 
     * @return string
-    * @see Connectors_Request::getBaseURL()
+    * @see BaseRequest::getBaseURL()
     */
     public function getURL() : string
     {
@@ -415,6 +452,28 @@ class Connectors_Response implements Application_Interfaces_Loggable
     public function getResult() : HTTP_Request2_Response
     {
         return $this->result;
+    }
+
+    /**
+     * The RFC 9457 problem details contained in the response, if any.
+     * Parsed on first access, then cached.
+     *
+     * @return ProblemDetail|null
+     */
+    public function getProblemDetail() : ?ProblemDetail
+    {
+        if(!$this->problemDetailResolved)
+        {
+            $this->problemDetail = ProblemDetail::fromHTTPResponse($this->result);
+            $this->problemDetailResolved = true;
+        }
+
+        return $this->problemDetail;
+    }
+
+    public function hasProblemDetail() : bool
+    {
+        return $this->getProblemDetail() !== null;
     }
     
     public function getMethod() : string
@@ -519,9 +578,15 @@ class Connectors_Response implements Application_Interfaces_Loggable
         return ResponseSerializer::serialize($this);
     }
     
-    public static function unserialize(string $serialized) : ?Connectors_Response
+    /**
+     * @param string $serialized
+     * @param BaseRequest|null $request Optional request to bind the response
+     *        to, ignoring the stored request payload. See {@see ResponseSerializer::unserialize()}.
+     * @return ConnectorResponse|null
+     */
+    public static function unserialize(string $serialized, ?BaseRequest $request = null) : ?ConnectorResponse
     {
-        return ResponseSerializer::unserialize($serialized);
+        return ResponseSerializer::unserialize($serialized, $request);
     }
 
     public function getLogIdentifier(): string

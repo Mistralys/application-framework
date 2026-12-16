@@ -84,7 +84,7 @@
 | getUserScopedCacheKeyParameters | UserScopedCacheInterface method; returns method-specific cache key parameters excluding user identification; _userScope is a reserved key and the trait-injected value always takes precedence | api-cache |
 | HtaccessGenerator | generates Apache .htaccess for RESTful URL rewriting of /api/ paths | api-openapi |
 | HTML_QuickForm2 | underlying PHP form library wrapped and extended by the UI Form module | ui-form |
-| HTTP connector | base class for building typed REST API clients with GET/POST/PUT/DELETE support | connectors |
+| HTTP connector | base class for building typed REST API clients with GET/HEAD/POST/PUT/PATCH/DELETE support | connectors |
 | IconBuilder | build-time code generator that reads custom-icons.json and writes typed PHP and JS icon accessor methods into target files | composer |
 | invalidateCache | CacheableAPIMethodTrait: deletes all cache files for this method by delegating to APICacheManager::invalidateMethod | api-cache |
 | invalidateMethod | APICacheManager static method; deletes the entire MethodName cache subfolder; no-op if folder does not exist | api-cache |
@@ -123,6 +123,7 @@
 | param handler | internal pipeline component that reads parameter values during method processing | api-parameters |
 | ParameterConverter | converts APIParameterInterface instances to OpenAPI parameter objects or request body schema properties | api-openapi |
 | ParamTypeSelector | fluent builder returned by addParam for choosing the parameter type | api-parameters |
+| problem details | RFC 9457 ProblemDetail parsing, accessible from ConnectorResponse and ConnectorException | connectors |
 | processReturn | test helper on BaseAPIMethod; executes the method without sending a response | api |
 | Properties Grid | key/value table component for rendering record detail views | ui-properties-grid |
 | readFromCache | CacheableAPIMethodTrait: returns null on missing file, invalid strategy check, or corrupt JSON; on a corrupt file the file is automatically deleted before returning null; returns parsed array on a valid cache hit | api-cache |
@@ -148,6 +149,7 @@
 | SystemMailTransportInterface | delivery seam with label, diagnostics and send(PHPMailer) | system-mails |
 | TestMailSender | sends a diagnostic test mail and returns a TestMailResult instead of throwing | system-mails |
 | theme override | mechanism for transparently replacing framework templates at the application level | ui-themes |
+| TLS verification | secure-by-default certificate checks, per-request override and CA file | connectors |
 | Tool container | orchestrator that boots the environment, checks cache, runs a tool, stores the result | ai |
 | Tree widget | hierarchical navigation component with nestable nodes supporting icons and action buttons | ui-tree |
 | TypeMapper | maps framework API parameter type labels to OpenAPI 3.1 type/format pairs | api-openapi |

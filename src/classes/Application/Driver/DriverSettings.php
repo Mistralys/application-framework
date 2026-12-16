@@ -116,8 +116,9 @@ class DriverSettings
     {
         $this->requireValidName($name);
 
-        // Empty will work for everything, but will also catch a zero.
-        if(empty($value) && $value !== 0)
+        // Empty will work for everything, but will also catch a zero,
+        // be it an integer or a numeric string: both are valid values.
+        if(empty($value) && $value !== 0 && $value !== '0')
         {
             return $this->delete($name);
         }

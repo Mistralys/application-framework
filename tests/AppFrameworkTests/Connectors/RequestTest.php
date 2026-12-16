@@ -10,15 +10,21 @@ namespace AppFrameworkTests\Connectors;
 
 use Application_Exception;
 use AppUtils\ConvertHelper\JSONConverter;
+use Connectors\Connector\ConnectorException;
+use Connectors\Request\BaseRequest;
+use Connectors\Request\HTTPMethod;
+use Connectors\Request\MethodRequest;
+use Connectors\Request\URLRequest;
+use Connectors\Response\ConnectorResponse;
+use Connectors\Response\ResponseCode;
 use Connectors\Response\ResponseEndpointError;
 use Connectors\Connector\StubConnector;
-use Connectors_Request;
-use Connectors_Request_Method;
-use Connectors_Request_URL;
-use Connectors_Response;
 use HTTP_Request2;
+use HTTP_Request2_Adapter_Socket;
 use HTTP_Request2_Response;
 use AppFrameworkTestClasses\ApplicationTestCase;
+use Connectors\Request\Adapter\CurlAdapter;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use function AppUtils\parseThrowable;
 
@@ -36,7 +42,7 @@ class RequestTest extends ApplicationTestCase
     public function test_adapterSockets() : void
     {
         $this->assertValidResponse(
-            (new Connectors_Request_URL(
+            (new URLRequest(
                 new StubConnector(),
                 self::BASE_ENDPOINT_URL
             ))
@@ -48,11 +54,31 @@ class RequestTest extends ApplicationTestCase
     public function test_adapterCURL() : void
     {
         $this->assertValidResponse(
-            (new Connectors_Request_URL(
+            (new URLRequest(
                 new StubConnector(),
                 self::BASE_ENDPOINT_URL
             ))
                 ->useCURL()
+        );
+    }
+
+    /**
+     * The curl adapter mapping must resolve to the framework's own
+     * {@see CurlAdapter} subclass - not the stock PEAR
+     * `HTTP_Request2_Adapter_Curl` - since that subclass is what fixes
+     * the `PATCH`/`PUT`/`DELETE` body-delivery defects documented on
+     * its class docblock. The socket adapter mapping is unaffected.
+     */
+    public function test_adapterClasses_curlMapsToFrameworkSubclass() : void
+    {
+        $this->assertSame(
+            CurlAdapter::class,
+            BaseRequest::ADAPTER_CLASSES[BaseRequest::ADAPTER_CURL]
+        );
+
+        $this->assertSame(
+            HTTP_Request2_Adapter_Socket::class,
+            BaseRequest::ADAPTER_CLASSES[BaseRequest::ADAPTER_SOCKETS]
         );
     }
 
@@ -139,6 +165,137 @@ class RequestTest extends ApplicationTestCase
         $this->assertFalse($isValid, 'Method: POST Response Code:300');
     }
 
+    public function test_setHTTPMethod_PATCH() : void
+    {
+        $this->requestClass->setHTTPMethod(HTTPMethod::PATCH);
+
+        $this->assertSame(HTTPMethod::PATCH, $this->requestClass->getHTTPMethod());
+        $this->assertTrue($this->requestClass->isPATCH());
+    }
+
+    /**
+     * @return array<string,array{0:string}>
+     */
+    public static function provideUnsupportedMethods() : array
+    {
+        return array(
+            'Empty' => array(''),
+            'Lowercase patch' => array('patch'),
+            'Lowercase get' => array('get'),
+            'Unknown' => array('FOO')
+        );
+    }
+
+    #[DataProvider('provideUnsupportedMethods')]
+    public function test_setHTTPMethod_unsupported(string $method) : void
+    {
+        try {
+            $this->requestClass->setHTTPMethod($method);
+            $this->fail('Expected a ConnectorException to be thrown.');
+        } catch (ConnectorException $e) {
+            $this->assertSame(BaseRequest::ERROR_INVALID_METHOD, $e->getCode());
+
+            foreach (HTTPMethod::getAll() as $supportedMethod) {
+                $this->assertStringContainsString($supportedMethod, $e->getDetails());
+            }
+        }
+    }
+
+    public function test_makeHelpers() : void
+    {
+        $this->requestClass->makeGET();
+        $this->assertTrue($this->requestClass->isGET());
+
+        $this->requestClass->makeHEAD();
+        $this->assertTrue($this->requestClass->isHEAD());
+
+        $this->requestClass->makePOST();
+        $this->assertTrue($this->requestClass->isPOST());
+
+        $this->requestClass->makePUT();
+        $this->assertTrue($this->requestClass->isPUT());
+
+        $this->requestClass->makePATCH();
+        $this->assertTrue($this->requestClass->isPATCH());
+
+        $this->requestClass->makeDELETE();
+        $this->assertTrue($this->requestClass->isDELETE());
+    }
+
+    public function test_getCodesByMethod_defaultsFromRegistry() : void
+    {
+        $this->assertSame(
+            HTTPMethod::getDefaultSuccessCodes(HTTPMethod::PATCH),
+            $this->requestClass->getCodesByMethod(HTTPMethod::PATCH)
+        );
+
+        $this->assertSame(
+            HTTPMethod::getDefaultSuccessCodes(HTTPMethod::DELETE),
+            $this->requestClass->getCodesByMethod(HTTPMethod::DELETE)
+        );
+    }
+
+    public function test_getCodesByMethod_overrideTakesPrecedence() : void
+    {
+        $request = new class(new StubConnector(), self::BASE_ENDPOINT_URL) extends URLRequest {
+            protected array $codesByMethod = array(
+                HTTPMethod::PATCH => array(ResponseCode::HTTP_IM_USED)
+            );
+        };
+
+        $this->assertSame(
+            array(ResponseCode::HTTP_IM_USED),
+            $request->getCodesByMethod(HTTPMethod::PATCH)
+        );
+
+        // Methods without an override still fall back to the registry.
+        $this->assertSame(
+            HTTPMethod::getDefaultSuccessCodes(HTTPMethod::GET),
+            $request->getCodesByMethod(HTTPMethod::GET)
+        );
+    }
+
+    public function test_getCacheHash_differsByBody() : void
+    {
+        $requestA = $this->createTestMethodRequest();
+        $requestA->setBody('body-a');
+
+        $requestB = $this->createTestMethodRequest();
+        $requestB->setBody('body-b');
+
+        $this->assertNotSame($requestA->getCacheHash(), $requestB->getCacheHash());
+    }
+
+    public function test_cacheHash_separatesQueryAndFormData() : void
+    {
+        $requestA = new URLRequest(new StubConnector(), self::BASE_ENDPOINT_URL, array('id' => '3'), array('id' => '1'));
+        $requestB = new URLRequest(new StubConnector(), self::BASE_ENDPOINT_URL, array('id' => '3'), array('id' => '2'));
+
+        $this->assertNotSame($requestA->getCacheHash(), $requestB->getCacheHash());
+    }
+
+    public function test_getCacheHash_differsByExpectedResponseCodes() : void
+    {
+        $requestA = $this->createTestMethodRequest();
+        $requestA->setExpectedResponseCodes(200);
+
+        $requestB = $this->createTestMethodRequest();
+        $requestB->setExpectedResponseCodes(201);
+
+        $this->assertNotSame($requestA->getCacheHash(), $requestB->getCacheHash());
+    }
+
+    public function test_getCacheHash_differsByTLSVerification() : void
+    {
+        $requestA = $this->createTestMethodRequest();
+        $requestA->setTLSVerification(true);
+
+        $requestB = $this->createTestMethodRequest();
+        $requestB->setTLSVerification(false);
+
+        $this->assertNotSame($requestA->getCacheHash(), $requestB->getCacheHash());
+    }
+
     public function test_endpointSuccess() : void
     {
         $response = $this->createTestResponse($this->successJSONResponse);
@@ -171,7 +328,7 @@ class RequestTest extends ApplicationTestCase
 
         $this->assertNotNull($error);
         $this->assertInstanceOf(ResponseEndpointError::class, $error);
-        $this->assertSame(Connectors_Response::RETURNCODE_ERROR_RESPONSE, $error->getCode());
+        $this->assertSame(ConnectorResponse::RETURNCODE_ERROR_RESPONSE, $error->getCode());
 
         $endpointError = $error->getEndpointError();
 
@@ -242,7 +399,7 @@ class RequestTest extends ApplicationTestCase
         $this->assertSame($baseURL.'&foo=bar', $response->getURL());
 
         $serialized = $response->serialize();
-        $restored = Connectors_Response::unserialize($serialized);
+        $restored = ConnectorResponse::unserialize($serialized);
 
         $this->assertNotNull($restored);
         $this->assertSame(self::BASE_ENDPOINT_URL, $restored->getRequest()->getBaseURL());
@@ -317,7 +474,7 @@ class RequestTest extends ApplicationTestCase
         $this->assertSame(42, $endpointError->getCode());
         $this->assertSame(452, $exception->getCode());
 
-        $restored = Connectors_Response::unserialize($serialized);
+        $restored = ConnectorResponse::unserialize($serialized);
 
         $this->assertNotNull($restored);
         $this->assertSame($response->getStatusCode(), $restored->getStatusCode());
@@ -351,7 +508,7 @@ class RequestTest extends ApplicationTestCase
         $this->assertEmpty($response->getResponseState());
         $this->assertNotInstanceOf(ResponseEndpointError::class, $error);
         $this->assertEmpty($response->getData());
-        $this->assertSame(Connectors_Response::RETURNCODE_JSON_NOT_PARSEABLE, $error->getCode());
+        $this->assertSame(ConnectorResponse::RETURNCODE_JSON_NOT_PARSEABLE, $error->getCode());
     }
 
     public function test_invalidJSONResponse() : void
@@ -360,7 +517,7 @@ class RequestTest extends ApplicationTestCase
         $error = $response->getError();
 
         $this->assertNotNull($error);
-        $this->assertSame(Connectors_Response::RETURNCODE_UNEXPECTED_FORMAT, $error->getCode());
+        $this->assertSame(ConnectorResponse::RETURNCODE_UNEXPECTED_FORMAT, $error->getCode());
     }
 
     public function test_invalidJSONStrayOutputResponse() : void
@@ -373,7 +530,7 @@ class RequestTest extends ApplicationTestCase
         $error = $response->getError();
 
         $this->assertNotNull($error);
-        $this->assertSame(Connectors_Response::RETURNCODE_UNEXPECTED_FORMAT, $error->getCode());
+        $this->assertSame(ConnectorResponse::RETURNCODE_UNEXPECTED_FORMAT, $error->getCode());
     }
 
     public function test_invalidFormatJSONStrayOutput() : void
@@ -386,7 +543,7 @@ class RequestTest extends ApplicationTestCase
         $error = $response->getError();
 
         $this->assertNotNull($error);
-        $this->assertSame(Connectors_Response::RETURNCODE_JSON_NOT_PARSEABLE, $error->getCode());
+        $this->assertSame(ConnectorResponse::RETURNCODE_JSON_NOT_PARSEABLE, $error->getCode());
     }
 
     /**
@@ -401,7 +558,7 @@ class RequestTest extends ApplicationTestCase
         $error = $response->getError();
 
         $this->assertNotNull($error);
-        $this->assertSame(Connectors_Response::RETURNCODE_JSON_NOT_PARSEABLE, $error->getCode());
+        $this->assertSame(ConnectorResponse::RETURNCODE_JSON_NOT_PARSEABLE, $error->getCode());
     }
 
     // endregion
@@ -437,7 +594,7 @@ There is content all around it.
 EOT;
 
 
-    public function createTestResponse(string $body, int $statusCode = 200, ?string $method = null, ?string $url = null, ?array $getData=null) : Connectors_Response
+    public function createTestResponse(string $body, int $statusCode = 200, ?string $method = null, ?string $url = null, ?array $getData=null) : ConnectorResponse
     {
         $request = $this->createTestMethodRequest($method, $url);
 
@@ -456,19 +613,19 @@ EOT;
             }
         }
 
-        return new Connectors_Response($request, $HTTPResponse);
+        return new ConnectorResponse($request, $HTTPResponse);
     }
 
-    public function createTestMethodRequest(?string $method = null, ?string $url = null) : Connectors_Request_Method
+    public function createTestMethodRequest(?string $method = null, ?string $url = null) : MethodRequest
     {
-        return new Connectors_Request_Method(
+        return new MethodRequest(
             new StubConnector(),
             $url ?? self::BASE_ENDPOINT_URL,
             $method ?? 'TestMethod'
         );
     }
 
-    private function assertValidResponse(Connectors_Request $request) : void
+    private function assertValidResponse(BaseRequest $request) : void
     {
         $response = $request
             ->makePOST()
@@ -489,12 +646,12 @@ EOT;
         $this->assertSame(array('foo' => 'bar'), $responseData['data']);
     }
 
-    private Connectors_Request_URL $requestClass;
+    private URLRequest $requestClass;
 
     public function setUp() : void
     {
         $connector = new StubConnector();
-        $this->requestClass = new Connectors_Request_URL($connector, '');
+        $this->requestClass = new URLRequest($connector, '');
     }
 
     // endregion

@@ -1,20 +1,22 @@
 <?php
 /**
  * @package Connectors
- * @supackage Request
- * @see Connectors_Request_URL
+ * @subpackage Request
+ * @see URLRequest
  */
 
 declare(strict_types=1);
+
+namespace Connectors\Request;
 
 /**
  * Handles a URL-based API request.
  *
  * @package Connectors
- * @supackage Request
+ * @subpackage Request
  * @author Sebastian Mordziol <s.mordziol@mistralys.eu>
  */
-class Connectors_Request_URL extends Connectors_Request
+class URLRequest extends BaseRequest
 {
     protected function _getHashData() : array
     {

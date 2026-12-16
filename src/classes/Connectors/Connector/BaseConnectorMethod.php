@@ -12,9 +12,10 @@ namespace Connectors\Connector;
 
 use Application_Interfaces_Loggable;
 use Application_Traits_Loggable;
-use Connectors_Request_Method;
-use Connectors_Request_URL;
-use Connectors_Response;
+use Connectors\Request\BaseRequest;
+use Connectors\Request\MethodRequest;
+use Connectors\Request\URLRequest;
+use Connectors\Response\ConnectorResponse;
 
 /**
  * Base class for connector methods.
@@ -27,8 +28,8 @@ abstract class BaseConnectorMethod implements Application_Interfaces_Loggable
     use Application_Traits_Loggable;
 
     protected ConnectorInterface $connector;
-    protected ?Connectors_Request_URL $activeRequest = null;
-    protected ?Connectors_Response $activeResponse = null;
+    protected ?URLRequest $activeRequest = null;
+    protected ?ConnectorResponse $activeResponse = null;
 
     public function __construct(ConnectorInterface $connector)
     {
@@ -51,33 +52,72 @@ abstract class BaseConnectorMethod implements Application_Interfaces_Loggable
     abstract public function getHTTPMethod(): string;
 
     /**
+     * Overridable hook for method classes to specify the expected
+     * HTTP response codes for requests created by this method class.
+     * Empty by default, meaning the request's own defaults (the
+     * registry's or an override set on the request class) are used.
+     *
+     * The codes returned here are applied to the request via
+     * {@see BaseRequest::setExpectedResponseCodes()} in
+     * {@see self::createRequest()} and {@see self::createMethodRequest()}.
+     * A later `setExpectedResponseCodes()` call made directly on the
+     * returned request replaces the codes applied here.
+     *
+     * @return int[]
+     */
+    protected function getExpectedResponseCodes(): array
+    {
+        return array();
+    }
+
+    /**
+     * Applies this method class's {@see self::getExpectedResponseCodes()}
+     * hook to the given request, if it returns any codes.
+     *
+     * @param BaseRequest $request
+     * @return void
+     */
+    private function applyExpectedResponseCodes(BaseRequest $request): void
+    {
+        $codes = $this->getExpectedResponseCodes();
+
+        if (!empty($codes)) {
+            $request->setExpectedResponseCodes(...$codes);
+        }
+    }
+
+    /**
      * Creates a request instance configured for the type
      * of method.
      *
      * @param string $endpoint The endpoint to call: this is appended to the API URL.
-     * @return Connectors_Request_URL
+     * @return URLRequest
      */
-    protected function createRequest(string $endpoint = ''): Connectors_Request_URL
+    protected function createRequest(string $endpoint = ''): URLRequest
     {
-        $request = new Connectors_Request_URL(
+        $request = new URLRequest(
             $this->connector,
             $this->connector->getURL() . '/' . $endpoint
         );
 
         $request->setHTTPMethod($this->getHTTPMethod());
 
+        $this->applyExpectedResponseCodes($request);
+
         return $request;
     }
 
-    protected function createMethodRequest(string $methodName) : Connectors_Request_Method
+    protected function createMethodRequest(string $methodName) : MethodRequest
     {
-        $request = new Connectors_Request_Method(
+        $request = new MethodRequest(
             $this->connector,
             $this->connector->getURL(),
             $methodName
         );
 
         $request->setHTTPMethod($this->getHTTPMethod());
+
+        $this->applyExpectedResponseCodes($request);
 
         return $request;
     }
@@ -87,10 +127,10 @@ abstract class BaseConnectorMethod implements Application_Interfaces_Loggable
      * Stores the request and response internally to be able to
      * access them after the fact.
      *
-     * @param Connectors_Request_URL $request
-     * @return Connectors_Response
+     * @param URLRequest $request
+     * @return ConnectorResponse
      */
-    protected function executeRequest(Connectors_Request_URL $request): Connectors_Response
+    protected function executeRequest(URLRequest $request): ConnectorResponse
     {
         $this->activeRequest = $request;
         $this->activeResponse = $request->getData();
@@ -105,9 +145,9 @@ abstract class BaseConnectorMethod implements Application_Interfaces_Loggable
      * that have no parameters.
      *
      * @param string $endpoint
-     * @return Connectors_Response
+     * @return ConnectorResponse
      */
-    protected function executeRequestByName(string $endpoint): Connectors_Response
+    protected function executeRequestByName(string $endpoint): ConnectorResponse
     {
         $request = $this->createRequest($endpoint);
 

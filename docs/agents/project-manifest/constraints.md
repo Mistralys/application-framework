@@ -42,8 +42,8 @@ class ModulesOverviewGenerator
 
 ### Migration Status
 
-- **~1,031 files use namespaces** (67%).
-- **~514 files still use the legacy convention** (33%).
+- **1,649 PHP files** under `src/classes`: **1,139 use namespaces** (69%) and **510 still use the legacy convention** (31%, files without a `namespace` declaration). Refreshed 2026-11-27.
+- **This is the only place these numbers are maintained.** Other documents describe the size qualitatively and link here; refresh the figures here after a namespace migration.
 - Legacy classes are concentrated in older modules: Admin screens, AjaxMethods, DBHelper UI, and various Application subsystems.
 - Migration is incremental — legacy classes may reference namespaced classes and vice versa.
 
@@ -400,22 +400,30 @@ See [tests/application/assets/classes/TestDriver/Area/TestingScreen/CountryReque
 
 ---
 
-## PHPStan Baseline (`phpstan-result.txt`)
+## PHPStan Baseline (`phpstan-baseline.neon`)
 
 ### Rule
 
-**Any commit that changes the PHPStan error count must also update `phpstan-result.txt` in the
-same commit.** The file serves as a human-readable baseline snapshot of the current static-analysis
-state. When the count drifts, agents in subsequent sessions compare against a stale baseline and
-may incorrectly assess the static-analysis health of the codebase.
+`phpstan-baseline.neon` is committed at the repository root and included from `phpstan.neon`
+via its `includes:` block. It holds the static-analysis errors that were accepted as pre-existing
+at the time it was generated. **`composer analyze` must exit `0`**: PHPStan fails the build on any
+error that is not already listed in the baseline, so a new error introduced by a change surfaces
+immediately rather than silently inflating an error count nobody is comparing against.
 
-Regenerate with:
+**Never hand-edit `phpstan-baseline.neon`.** Regenerate it only via:
 
 ```
-composer analyze-save
+composer analyze-baseline
 ```
 
-This is equivalent to running `composer analyze` and writing the output to `phpstan-result.txt`.
+...and only when an error was fixed (shrinking the baseline) or the accepted state is being
+deliberately changed (e.g. a new, temporarily-tolerated error is being accepted). Review the
+resulting diff before committing — an unexpected addition to the baseline is a new error being
+suppressed rather than fixed.
+
+The baseline is **not** a place to put the suppressions this manifest already prohibits elsewhere
+(e.g. `trait.unused`, see above) — those rules apply regardless of whether the suppression is
+written in `phpstan.neon`'s `ignoreErrors:` or regenerated into `phpstan-baseline.neon`.
 
 ---
 
@@ -605,6 +613,42 @@ immediately afterward:
 Both `AdminScreenIndex::reload()` and `EventIndex::clearIndexCache()` refresh the
 *existing* singleton instance in place rather than resetting it — a caller already holding
 a reference to the singleton never ends up pointing at stale, detached data.
+
+---
+
+## Connectors
+
+- **Always send through `Connectors\Request\BaseRequest`.** Connector code must never build
+  `HTTP_Request2` instances directly — all outgoing requests go through a
+  `BaseRequest` subclass (e.g. `Connectors\Request\MethodRequest`,
+  `Connectors\Request\URLRequest`), so method validation, body delivery, and response
+  code checks stay consistent across the codebase.
+- **Per-method facts live in the registry.** Which HTTP methods are supported,
+  whether a method carries a request body, and a method's default success
+  response codes are all defined in a single place:
+  `Connectors\Request\HTTPMethod`. Do not re-introduce a separate list of
+  supported methods, body-carrying methods, or default codes elsewhere.
+- **Transport failures are `ConnectorException`.** A failed send (e.g. a
+  connection error, timeout, or other transport-layer failure) surfaces as a
+  `Connectors\Connector\ConnectorException` with code `339009`, not a raw
+  `HTTP_Request2_Exception` — callers only need to catch the one exception
+  type.
+- **Parse RFC 9457 errors with `ProblemDetail`.** Use
+  `ConnectorResponse::getProblemDetail()` / `ConnectorException::getProblemDetail()`
+  (`Connectors\Response\ProblemDetail`); never write a per-connector copy of the parser.
+- **Remote document parsers are lenient.** Parsers for remote documents (such as
+  `ProblemDetail`) return `null` instead of throwing, check the JSON object notation up
+  front, and tolerate a UTF-8 BOM. Remote text coming out of them is untrusted and must be
+  escaped on render.
+- **Never set `ssl_verify_*` directly.** TLS verification is controlled by
+  `Connectors\Request\TLSSettings`, via the request (`setTLSVerification()`,
+  `setTLSCAFile()`) or the app settings (`setConnectorsTLSVerify()`,
+  `setConnectorsTLSCAFile()`). The fallbacks come from `TLSDefaultsInterface`;
+  `BaseRequest::createTLSSettings()` is the single wiring point, so overrides must wrap
+  or call the parent. The runtime kill switch (`connectors_tls_verification_disabled`)
+  is documented in the
+  [Connectors README](/src/classes/Connectors/README.md#emergency-kill-switch).
+  A missing CA file fails with code `339010`.
 
 ---
 

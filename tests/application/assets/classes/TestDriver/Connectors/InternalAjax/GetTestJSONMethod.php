@@ -8,8 +8,8 @@ declare(strict_types=1);
 
 namespace TestDriver\Connectors\InternalAjax;
 
-use Connectors_Connector_Method_Get;
-use Connectors_Response;
+use Connectors\Connector\Method\BaseGetMethod;
+use Connectors\Response\ConnectorResponse;
 use TestDriver\AjaxMethods\AjaxGetTestJSON;
 
 /**
@@ -19,7 +19,7 @@ use TestDriver\AjaxMethods\AjaxGetTestJSON;
  * @package TestDriver
  * @subpackage AJAX
  */
-class GetTestJSONMethod extends Connectors_Connector_Method_Get
+class GetTestJSONMethod extends BaseGetMethod
 {
     public const string REQUEST_METHOD_NAME = 'GetTestJSON';
 
@@ -28,12 +28,12 @@ class GetTestJSONMethod extends Connectors_Connector_Method_Get
         return self::REQUEST_METHOD_NAME;
     }
 
-    public function unknownMethod() : Connectors_Response
+    public function unknownMethod() : ConnectorResponse
     {
         return $this->createMethodRequest('UnknownMethod')->getData();
     }
 
-    public function knownMethod() : Connectors_Response
+    public function knownMethod() : ConnectorResponse
     {
         return $this->createMethodRequest(AjaxGetTestJSON::METHOD_NAME)->getData();
     }

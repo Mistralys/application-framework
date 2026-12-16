@@ -12,7 +12,7 @@ use Application\API\ResponsePayload;
 use Application\API\Traits\JSONRequestInterface;
 use Application\AppFactory;
 use Application\ConfigSettings\AppConfig;
-use Connectors_ResponseCode;
+use Connectors\Response\ResponseCode;
 use Mistralys\AppFrameworkTests\TestClasses\APITestCase;
 use TestDriver\API\RequestBodyCeilingTestMethod;
 
@@ -95,7 +95,7 @@ final class RequestBodyCeilingTest extends APITestCase
 
         $this->assertInstanceOf(ErrorResponsePayload::class, $data);
         $this->assertSame(JSONRequestInterface::ERROR_REQUEST_BODY_TOO_LARGE, $data->getErrorCode());
-        $this->assertSame(Connectors_ResponseCode::HTTP_REQUEST_ENTITY_TOO_LARGE, $data->getHttpStatusCode());
+        $this->assertSame(ResponseCode::HTTP_REQUEST_ENTITY_TOO_LARGE, $data->getHttpStatusCode());
         $this->assertSame(10, $data->getErrorData()[JSONRequestInterface::RESPONSE_KEY_ERROR_MAX_REQUEST_BODY_SIZE] ?? null);
         $this->assertStringContainsString('10', $data->getErrorMessage());
         $this->assertStringNotContainsString('post_max_size', $data->getErrorMessage());
@@ -112,7 +112,7 @@ final class RequestBodyCeilingTest extends APITestCase
 
         $this->assertInstanceOf(ErrorResponsePayload::class, $data);
         $this->assertSame(JSONRequestInterface::ERROR_REQUEST_BODY_TOO_LARGE, $data->getErrorCode());
-        $this->assertSame(Connectors_ResponseCode::HTTP_REQUEST_ENTITY_TOO_LARGE, $data->getHttpStatusCode());
+        $this->assertSame(ResponseCode::HTTP_REQUEST_ENTITY_TOO_LARGE, $data->getHttpStatusCode());
         $this->assertSame(1024, $data->getErrorData()[JSONRequestInterface::RESPONSE_KEY_ERROR_MAX_REQUEST_BODY_SIZE] ?? null);
         $this->assertStringContainsString('100', $data->getErrorMessage());
         $this->assertStringContainsString('post_max_size', $data->getErrorMessage());

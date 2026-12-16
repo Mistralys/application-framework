@@ -1,0 +1,71 @@
+# Synthesis Report — Connectors Write Requests
+
+### Outcome Summary
+
+The Connectors module now fully supports write requests: a single `HTTPMethod` registry replaced four duplicated method lists, `Connectors_Request` gained PATCH/DELETE body delivery, per-request and per-method-class expected response codes, a `setLiveInSimulation()` escape hatch, transport failures surfaced as `ConnectorException` (`339009`), a `BasePatchMethod` base class, a `CurlAdapter` fixing two upstream PEAR transport defects (the PATCH/DELETE/custom-verb body-send hang and chunked-PUT-with-Content-Length), and a corrected request serializer that persists body, expected codes and the real API method name. All 8 work packages passed their full implementation → QA → code-review → release-engineering → documentation pipelines, the plan-wide exit gate (Connectors suite, live-HTTP suite against a real webserver, and PHPStan against an empty baseline) is green, and the repository's PHPStan tooling was switched from the unfollowable `phpstan-result.txt` convention to PHPStan's native baseline mechanism. The changelog's shared `v7.9.0` (Breaking-XS) entry is fully populated and ready for a human to tag and publish.
+
+### Metrics
+
+- **Work packages:** 8/8 COMPLETE, 0 blocked, 0 pending.
+- **Pipeline health:** 40/40 declared stages passed across all WPs (5 stages × 6 WPs with release-engineering, 4 stages × 2 WPs without); 0 missing stages.
+- **Tests:** Final full-suite runs were green throughout (e.g. WP-007's full default suite: 1649 tests / 4810 assertions, 0 failures; WP-008's final Connectors suite: 70 tests / 175 assertions, live-HTTP group: 23 tests / 138 assertions). The only non-zero `tests_failed` count recorded (WP-004 QA: 4 failures) was attributed to pre-existing, environment-only LDAP-connectivity errors unrelated to this plan.
+- **Static analysis:** `composer analyze` exits 0 against `phpstan-baseline.neon` throughout; the baseline was generated empty (0 pre-existing errors) in WP-001 and remained empty and unchanged through WP-008's final exit-gate run — no new errors were baselined at any point.
+- **Code review:** 0 blocking issues across all 8 WPs; 1 non-blocking fix-forward applied (WP-004: removed a no-op test constructor override).
+- **Release engineering:** All 8 WPs landed on a single shared `v7.9.0` (Breaking-XS, minor bump) changelog entry, opened by WP-001 and finalized by WP-008; no `composer.json` version field exists in this repo (git-tag-only versioning), so the actual `git tag` remains an outstanding human action.
+
+**No failures, blockers, or security concerns were recorded by any pipeline in this project.**
+
+### Strategic Recommendations
+
+- **Single-registry pattern for cross-cutting method facts.** `Connectors\Request\HTTPMethod` (WP-002) collapsed what had grown into a four-way duplicated list (allowed methods, body gate, default codes, and now PATCH) into one call site each. This pattern — a static registry consumed by both the request builder and the connector-method base class — is directly reusable anywhere else in the framework where a small fixed vocabulary (methods, response codes, content types) currently lives as parallel lists that must agree but aren't enforced to.
+- **One seam serving two needs avoids a second extraction.** WP-005 extracted a single `executeHTTPRequest()` protected seam from `getData()`'s inline `send()` call to serve both the live-in-simulation flag and transport-exception wrapping, rather than extracting twice. The same seam then became the one test double (`RecordingRequest`) the rest of the plan's unit-level transport tests depend on (WP-004, WP-007). When a change forces breaking an inline call into a seam, design it for every near-term use of that seam at once.
+- **Cache hash must include anything that gates whether a cached response was "valid."** WP-008's deliberate inclusion of effective expected response codes in `getHashData()` — not for symmetry, but because a cached response is returned without re-validation — is a design insight worth generalizing: any cache keyed on a request's hash must hash every input that was used to validate the cached value, not just the wire-level request shape.
+- **A disciplined "shared top-level changelog entry" convention scaled cleanly across 8 WPs.** Each WP appended only its own feature/Breaking-Changes lines to one shared WIP entry, with the Sequencer/Pipeline Configurator explicitly flagged in each WP's Notes about header-ownership (whichever WP lands first creates the version header). This avoided merge conflicts and content loss across a plan where 6 of 8 WPs touched the same file section.
+- **PHPStan's native baseline mechanism (WP-001) is strictly better than a hand-maintained dump file** for any repo in this class of project: it is immune to line-shift noise, and `composer analyze` now genuinely fails on new errors rather than requiring a manual diff of a gitignored-then-sometimes-committed text dump.
+
+### Code Insights
+
+#### Developer
+- `src/classes/Connectors/Request/HTTPMethod.php`: Implemented as a plain static class rather than extending the project's `BasicEnum`, since `BasicEnum`'s vocabulary didn't match the plan's required method names (WP-002).
+- `tests/AppFrameworkTests/Connectors/HTTPMethodTest.php`: PHPUnit 13 (installed in this project) no longer honors the docblock `@dataProvider` annotation — it requires the `#[DataProvider('method')]` attribute from `PHPUnit\Framework\Attributes`. Flagged as relevant to any other test file in the repo still written with the older docblock-only convention (WP-002).
+- `src/classes/Connectors/Request.php` (`simulateResponse()`): Previously read `$this->codesByMethod` directly and defaulted to 200, bypassing `getCodesByMethod()`'s own fallback — routed through `getCodesByMethod()` instead so the simulated response code stays in sync with the real validation path (WP-003).
+- `src/classes/Connectors/Connector/BaseConnectorMethod.php`: Factored expected-response-code hook application into a shared private `applyExpectedResponseCodes()` helper used by both `createRequest()` and `createMethodRequest()` (WP-004).
+- `src/classes/Connectors/Request.php` (`configureAdapter()`): Fixed a latent, previously undiscovered bug where PEAR's `HTTP_Request2::setAdapter()` mangles a not-yet-autoloaded, underscore-free class-name string into a bogus `HTTP_Request2_Adapter_`-prefixed name — this broke the new namespaced `CurlAdapter` entirely until the adapter was instantiated directly instead of passed as a string. Flagged by the Developer as slightly beyond the WP's stated "mapping only" scope note, but accepted by Code Review as necessary and behavior-preserving (WP-007).
+- `src/classes/Connectors/Request/RequestSerializer.php`: Fixed a pre-existing restore bug where a cached method request's real API method name was silently replaced by its HTTP method on `unserialize()`; a legacy payload missing the method name now logs and returns `null` instead of restoring incorrectly (WP-008).
+
+#### QA
+- `HTTPMethod::getDefaultSuccessCodes()` has no test asserting its silent `array(200)` fallback for an unsupported/empty-string method (WP-002, low priority).
+- Consider adding empty-string and lowercase-method `dataProvider` cases to `RequestTest::test_setHTTPMethod_unsupported` for explicit regression coverage of `HTTPMethod::isSupported()`'s strict-match behavior (WP-003, low priority; verified manually during QA, not blocking).
+- The transport-failure-path test does not assert that `handleRequestCompleted()`/`getTimeTaken()` recorded elapsed time, even though `sendLive()` explicitly calls it before wrapping the exception (WP-005, low priority, non-blocking).
+- The live-HTTP body-delivery matrix only exercises UTF-8 JSON text bodies; no test covers a binary/multi-byte body with embedded null bytes. Low risk since `Content-Length` is `strlen()`-based (byte-accurate), flagged for future hardening (WP-007, low priority).
+
+#### Reviewer
+- Verified against vendor PEAR source that `$this->contentLength` is always populated before `CurlAdapter`'s subclass logic runs, and that the base adapter's per-method switch only correctly handles GET/HEAD/POST — confirming the `CurlAdapter` fix's method-exemption condition is exhaustive and correct (WP-007).
+- Confirmed the `configureAdapter()` fix was strictly necessary (verified against `HTTP_Request2::setAdapter()`'s own source) and behavior-preserving for the socket adapter; accepted as in-scope despite going slightly beyond the WP's stated scope note (WP-007).
+- No blocking issues found across any of the 8 work packages; all registry/seam/hashing designs were independently verified to match their stated rationale and rejected-approaches reasoning.
+
+#### Release Engineer
+- `composer analyze-save` is removed from `composer.json`; `.context/framework-core-system-overview.md` (a generated CTX artifact) still mirrors the retired `phpstan-result.txt`/`analyze-save` convention in one section — deliberately left for the next full CTX regeneration (WP-001).
+- CTX Generator `.context/` regeneration was deliberately deferred to the final release cut on `main` for most WPs (consistent project convention), though WP-002 and WP-005 each ran a partial `composer build-docs` regeneration mid-plan to keep generated docs from drifting too far out of sync.
+- Actual `git tag` / release publishing remains an outstanding Human Action across every WP in this plan — the shared `v7.9.0` (Breaking-XS) changelog entry is complete and ready, but no tag has been cut.
+
+#### Documentation
+- No documentation gaps were found in any of the 8 WPs' audit passes; every WP's README/constraints/changelog/testing.md deliverables were independently cross-checked against the live code and found accurate, including two intentional forward references (WP-003's `339009` mention of a code WP-005 later defined, and WP-004's cache-hash mention of behavior WP-008 later implemented) that both resolved correctly once the dependent WPs landed.
+
+### Deferred & Follow-Up Items
+
+- **[Out-of-scope] `.context/framework-core-system-overview.md` stale section** — Source: WP-001, originating agent: Developer/Documentation. The generated CTX artifact still mirrors the retired `phpstan-result.txt`/`analyze-save` convention in one section. Deliberately left untouched as a generated build artifact outside this WP's scope; will self-correct at the next `composer build-docs` / full CTX regeneration (expected at the next release cut on `main`).
+- **[Out-of-scope] Historical plan/synthesis docs referencing the old PHPStan convention** — Source: WP-001, originating agent: Developer. Several `docs/agents/implementation-history/**/plan.md` and `synthesis.md` files reference the retired `phpstan-result.txt`/`analyze-save` convention. Left as-is as historical records of already-completed work, not rewritten to match the new convention.
+- **[Deferred] `getDefaultSuccessCodes()` unknown-method fallback test** — Source: WP-002, originating agent: QA. No test explicitly asserts the silent `array(200)` fallback for an unsupported/empty-string method. Low priority; suggested as `test_getDefaultSuccessCodes_unknownMethod`.
+- **[Deferred] Additional `setHTTPMethod()` edge-case coverage** — Source: WP-003, originating agent: QA. Suggested empty-string and lowercase-method `dataProvider` cases for explicit regression coverage; verified manually during QA, not blocking.
+- **[Deferred] Elapsed-time assertion on transport-failure path** — Source: WP-005, originating agent: QA. No test asserts that `handleRequestCompleted()`/`getTimeTaken()` recorded elapsed time on the failure path, even though `sendLive()` calls it before wrapping the exception. Low priority, non-blocking.
+- **[Deferred] Binary/multi-byte body coverage in live-HTTP matrix** — Source: WP-007, originating agent: QA. The live-HTTP body-delivery matrix only exercises UTF-8 JSON text bodies; no test covers a binary/multi-byte body with embedded null bytes. Flagged for future hardening, low risk (byte-accurate `strlen()`-based `Content-Length`).
+- **[Deferred / Human Action] Git tag and release publication** — Source: project-level, originating agents: Release Engineer (all WPs). The shared `v7.9.0` (Breaking-XS) changelog entry is complete and verified, but application-framework versions by git tag only (no `composer.json` version field); the actual `git tag`/publish step was explicitly left as a Human Action throughout this plan and has not been performed.
+- **[Deferred] Full CTX Generator regeneration** — Source: project-level, originating agents: Release Engineer / Documentation (multiple WPs). Per established project convention, `.context/` build artifacts are regenerated and committed only during the final release cut on `main`, not mid-plan on a feature branch. WP-002 and WP-005 each ran partial regenerations to keep docs reasonably current, but a full regeneration pass is still owed before/at the next release.
+
+### Next Steps
+
+- Cut the `v7.9.0` release: run `git tag` per the repo's git-tag-only versioning convention, and perform the final full CTX Generator regeneration on `main` so all generated `.context/` docs (including the still-stale PHPStan baseline section) catch up.
+- Consider a small follow-up plan (or a single low-effort WP) to close the four deferred QA coverage gaps above (unknown-method fallback, method-validation edge cases, elapsed-time assertion, binary-body live-HTTP coverage) — none are blocking, but they're cheap to close now while the context is fresh.
+- With `Connectors_Request` now supporting PATCH/body delivery/expected-codes/transport-failure-wrapping end-to-end, the natural next plan is migrating the HCP Editor's existing hand-built CoMa write methods onto this framework's request flow, retiring their bespoke PEAR exception translation and response-code checks (the stated motivation for this entire plan).
+- The `HTTPMethod`-style single-registry pattern and the PHPUnit 13 `#[DataProvider]` attribute requirement (discovered in WP-002) are both worth surfacing more broadly — the registry pattern as a candidate for other duplicated-list areas of the framework, and the PHPUnit convention as a repo-wide migration check for any remaining docblock-only `@dataProvider` test files.

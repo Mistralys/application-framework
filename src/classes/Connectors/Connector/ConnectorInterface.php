@@ -7,7 +7,7 @@ namespace Connectors\Connector;
 use Application_Interfaces_Loggable;
 use Application_Interfaces_Simulatable;
 use AppUtils\ClassHelper\BaseClassHelperException;
-use Connectors_Response;
+use Connectors\Response\ConnectorResponse;
 
 /**
  * Base class for connector implementations: offers a number
@@ -49,11 +49,11 @@ interface ConnectorInterface extends Application_Interfaces_Simulatable, Applica
 
     /**
      * Retrieves the response object from the last request.
-     * @return Connectors_Response|null
+     * @return ConnectorResponse|null
      */
-    public function getActiveResponse(): ?Connectors_Response;
+    public function getActiveResponse(): ?ConnectorResponse;
 
-    public function requireActiveResponse(): Connectors_Response;
+    public function requireActiveResponse(): ConnectorResponse;
 
     /**
      * Adds a parameter to be added to the target URL

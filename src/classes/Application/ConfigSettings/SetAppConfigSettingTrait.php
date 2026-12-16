@@ -154,6 +154,29 @@ trait SetAppConfigSettingTrait
     }
 
     /**
+     * Enables or disables TLS certificate verification for Connectors.
+     *
+     * @param bool $enabled
+     * @return $this
+     */
+    public function setConnectorsTLSVerify(bool $enabled) : self
+    {
+        return $this->setBootDefine(BaseConfigRegistry::CONNECTORS_TLS_VERIFY, $enabled);
+    }
+
+    /**
+     * Sets the CA bundle file Connectors use to verify certificates.
+     * An empty path means the system CA store is used.
+     *
+     * @param string $path
+     * @return $this
+     */
+    public function setConnectorsTLSCAFile(string $path) : self
+    {
+        return $this->setBootDefine(BaseConfigRegistry::CONNECTORS_TLS_CA_FILE, $path);
+    }
+
+    /**
      * Sets the mode in which the application should run for this request.
      *
      * @param string $runMode

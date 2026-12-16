@@ -9,7 +9,7 @@ use Application\API\APIMethodInterface;
 use Application\API\Clients\API\APIKeyMethodInterface;
 use Application\API\Traits\JSONRequestInterface;
 use Application\Application;
-use Connectors_ResponseCode;
+use Connectors\Response\ResponseCode;
 use Mistralys\AppFrameworkTests\TestClasses\APITestCase;
 use ReflectionProperty;
 use TestDriver\API\TestAPIKeyMethod;
@@ -33,7 +33,7 @@ final class ErrorResponseTest extends APITestCase
         $response = $method->errorResponse(TestErrorResponseMethod::ERROR_CODE_ERROR_RESPONSE)
             ->makeNotFound();
 
-        $this->assertSame(Connectors_ResponseCode::HTTP_NOT_FOUND, $response->getHttpStatusCode());
+        $this->assertSame(ResponseCode::HTTP_NOT_FOUND, $response->getHttpStatusCode());
     }
 
     public function test_errorDataIncludesValidationErrors() : void
