@@ -8,7 +8,6 @@ declare(strict_types=1);
 
 namespace Connectors\Connector;
 
-use AppUtils\ConvertHelper;
 use Connectors\ConnectorsException;
 use Connectors\Request\BaseRequest;
 use Connectors\Response\ConnectorResponse;
@@ -27,6 +26,15 @@ use Throwable;
 class ConnectorException extends ConnectorsException
 {
     public const int ERROR_NO_ACTIVE_RESPONSE_AVAILABLE = 42401;
+
+    /**
+     * Lower-case names of the headers whose values are replaced
+     * in {@see self::getDeveloperInfo()}.
+     */
+    public const array REDACTED_HEADERS = array('authorization', 'proxy-authorization', 'cookie', 'set-cookie', 'x-api-key');
+
+    public const string REDACTED_VALUE = '[redacted]';
+
     protected ConnectorInterface $connector;
     protected ?HTTP_Request2_Response $response = null;
     protected ?BaseRequest $request = null;
@@ -132,7 +140,22 @@ class ConnectorException extends ConnectorsException
         return $this->getProblemDetail() !== null;
     }
 
+    /**
+     * Describes the failed request and response for developers.
+     *
+     * The values of credential headers ({@see self::REDACTED_HEADERS})
+     * are replaced with {@see self::REDACTED_VALUE}. Outside the CLI,
+     * the result is HTML and every interpolated value is escaped.
+     */
     public function getDeveloperInfo(): string
+    {
+        return $this->renderDeveloperInfo(!isCLI());
+    }
+
+    /**
+     * @param bool $html Whether to render escaped HTML (`true`) or plain text (`false`).
+     */
+    protected function renderDeveloperInfo(bool $html): string
     {
         $lines = array();
         $details = parent::getDeveloperInfo();
@@ -142,56 +165,69 @@ class ConnectorException extends ConnectorsException
         }
 
         if (isset($this->response)) {
-            $lines[] = sprintf('Requested URL: [%1$s]', $this->response->getEffectiveUrl());
-            $lines[] = sprintf('Response status code: [%1$s]', $this->response->getStatus());
-            $lines[] = sprintf('Response status message: [%1$s].', $this->response->getReasonPhrase());
+            $lines[] = sprintf('Requested URL: [%1$s]', $this->escape($this->response->getEffectiveUrl(), $html));
+            $lines[] = sprintf('Response status code: [%1$s]', $this->escape((string)$this->response->getStatus(), $html));
+            $lines[] = sprintf('Response status message: [%1$s].', $this->escape($this->response->getReasonPhrase(), $html));
             $lines[] = '';
             $lines[] = 'Response headers:';
 
-            $headers = $this->response->getHeader();
-            foreach ($headers as $name => $value) {
-                $lines[] = $name . ' = ' . $value;
+            foreach ($this->response->getHeader() as $name => $value) {
+                $lines[] = $this->renderHeader((string)$name, $value, $html);
             }
 
             $lines[] = '';
             $lines[] = 'Response body:';
-            $lines[] = $this->parseBody($this->response->getBody());
+            $lines[] = $this->parseBody($this->response->getBody(), $html);
             $lines[] = '';
         }
 
         if (isset($this->request)) {
-            $lines[] = sprintf('Request method: [%s]', $this->request->getHTTPMethod());
+            $lines[] = sprintf('Request method: [%s]', $this->escape($this->request->getHTTPMethod(), $html));
             $lines[] = '';
             $lines[] = 'Request headers:';
 
-            $headers = $this->request->getHeaders();
-            foreach ($headers as $name => $value) {
-                $lines[] = $name . ' = ' . $value;
+            foreach ($this->request->getHeaders() as $name => $value) {
+                $lines[] = $this->renderHeader((string)$name, $value, $html);
             }
 
-            $body = $this->request->getBody();
-
             $lines[] = 'Request body:';
-            $lines[] = $this->parseBody($body);
+            $lines[] = $this->parseBody($this->request->getBody(), $html);
             $lines[] = '';
 
             $lines[] = 'Request variables:';
-            $data = $this->request->getPostData();
-            foreach ($data as $key => $val) {
-                $lines[] = $key . ' = ' . $val;
+            foreach ($this->request->getPostData() as $key => $val) {
+                $lines[] = $this->escape((string)$key, $html) . ' = ' . $this->escape((string)$val, $html);
             }
 
             $lines[] = '';
         }
 
-        if (isCLI()) {
-            return implode(PHP_EOL, $lines);
+        if ($html) {
+            return implode('<br>', $lines);
         }
 
-        return implode('<br>', $lines);
+        return implode(PHP_EOL, $lines);
     }
 
-    protected function parseBody(string $source): string
+    private function renderHeader(string $name, mixed $value, bool $html): string
+    {
+        if (in_array(strtolower(trim($name)), self::REDACTED_HEADERS, true)) {
+            $value = self::REDACTED_VALUE;
+        }
+
+        return $this->escape($name, $html) . ' = ' . $this->escape((string)$value, $html);
+    }
+
+    private function escape(string $text, bool $html): string
+    {
+        if (!$html) {
+            return $text;
+        }
+
+        return htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    }
+
+    protected function parseBody(string $source, bool $html = false): string
     {
         $source = trim($source);
 
@@ -200,7 +236,7 @@ class ConnectorException extends ConnectorsException
         }
 
         if ($source[0] !== '{') {
-            return $this->pre($source);
+            return $this->pre($source, $html);
         }
 
         try {
@@ -208,20 +244,21 @@ class ConnectorException extends ConnectorsException
 
             if (is_array($data)) {
                 $source = json_encode($data, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT);
-                return $this->pre($source);
             }
         } catch (JsonException $e) {
         }
 
-        return $this->pre($source);
+        return $this->pre($source, $html);
     }
 
-    protected function pre(string $text): string
+    protected function pre(string $text, bool $html = false): string
     {
-        if (isCLI()) {
+        if (!$html) {
             return $text;
         }
 
-        return ConvertHelper::print_r($text, true);
+        return '<pre style="background:#fff;color:#333;padding:16px;border:solid 1px #bbb;border-radius:4px">'
+            . $this->escape($text, true)
+            . '</pre>';
     }
 }

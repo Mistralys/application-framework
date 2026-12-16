@@ -452,6 +452,31 @@ from its attached `ConnectorResponse`. `hasProblemType($slug)` matches the full
 type or the part after the last `:` or `/`; `getUserMessage()` combines title
 and detail.
 
+## Developer Info: Redaction and Escaping
+
+`ConnectorException::getDeveloperInfo()` describes the failed request and
+response: URL, status, headers, bodies and form variables.
+
+**Redaction:** the values of the headers listed in
+`ConnectorException::REDACTED_HEADERS` (`authorization`, `proxy-authorization`,
+`cookie`, `set-cookie`, `x-api-key`) are replaced with `[redacted]`, for request
+and response headers alike. Names are matched case-insensitively. The header
+name stays visible; all other headers keep their values. A consumer with an
+additional credential header must extend this list in the constant.
+
+**Escaping:** outside the CLI the result is HTML (lines joined with `<br>`), and
+every interpolated value (URL, status message, header names and values, bodies,
+form keys and values) is escaped with `htmlspecialchars()`. In the CLI the
+output is plain text and unescaped.
+
+**Limitations:**
+
+- Only header values are redacted. Secrets inside bodies, form (POST)
+  variables or URL query strings are shown as-is.
+- The free-text developer info inherited from the parent exception is
+  appended to the HTML variant without escaping; do not put untrusted
+  text into it.
+
 ## TLS Verification
 
 Requests verify the server's TLS certificate and host name by default

@@ -15,6 +15,7 @@ failures that surface as exceptions. App settings changes are now validated and 
 - Connectors: Transport failures now surface as `ConnectorException`, with the elapsed time available.
 - Connectors: Expected response codes can now be overridden per request and per method class.
 - Connectors: Problem details (RFC 9457) are available on responses and exceptions, BOM-prefixed bodies included.
+- Connectors: `ConnectorException::getDeveloperInfo()` redacts credential header values (`REDACTED_HEADERS`) and HTML-escapes all values outside the CLI.
 - Connectors: Live requests in simulation can now be forced per request.
 - Connectors: Request cache keys and serialization now cover body, expected codes and TLS settings.
 - Connectors: Form data is now sent as the body of PUT, PATCH and DELETE requests; combining it with an explicit body throws.
