@@ -609,3 +609,14 @@ $proxy = new \Connectors\ProxyConfiguration(
 Since v7.10.0, all former `Connectors_*` classes live in the `Connectors`
 namespace. A Rector config and class map to migrate consuming projects
 are shipped in [`tools/rector/`](/tools/rector/README.md).
+## Media Types
+
+`\Connectors\MediaType::essence()` reduces a `Content-Type` header value
+to its essence: lowercase, trimmed `type/subtype` without parameters. It
+returns an empty string for empty input. The request and problem detail
+classes use it, so they agree on how media types are compared.
+
+```php
+\Connectors\MediaType::essence('Application/JSON; charset=UTF-8'); // 'application/json'
+```
+

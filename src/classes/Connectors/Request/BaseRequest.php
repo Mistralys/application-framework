@@ -20,6 +20,7 @@ use AppUtils\ConvertHelper\JSONConverter\JSONConverterException;
 use AppUtils\FileHelper_Exception;
 use Connectors\Connector\ConnectorException;
 use Connectors\Connector\ConnectorInterface;
+use Connectors\MediaType;
 use Connectors\Request\Adapter\CurlAdapter;
 use Connectors\Response\ConnectorResponse;
 use HTTP_Request2;
@@ -1029,7 +1030,7 @@ abstract class BaseRequest implements Application_Interfaces_Loggable
         $contentType = (string)($req->getHeaders()['content-type'] ?? '');
 
         if ($contentType !== '') {
-            $mediaType = strtolower(trim(explode(';', $contentType)[0]));
+            $mediaType = MediaType::essence($contentType);
 
             if ($mediaType !== 'application/x-www-form-urlencoded') {
                 throw new ConnectorException(

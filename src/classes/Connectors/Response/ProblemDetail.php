@@ -12,6 +12,7 @@ namespace Connectors\Response;
 use AppUtils\ArrayDataCollection;
 use AppUtils\ConvertHelper;
 use AppUtils\ConvertHelper\JSONConverter\JSONConverterException;
+use Connectors\MediaType;
 use HTTP_Request2_Response;
 
 /**
@@ -148,9 +149,7 @@ final class ProblemDetail
 
     private static function isProblemMediaType(string $contentType) : bool
     {
-        $mediaType = strtolower(trim(explode(';', $contentType)[0]));
-
-        return $mediaType === self::MEDIA_TYPE;
+        return MediaType::essence($contentType) === self::MEDIA_TYPE;
     }
 
     /**
