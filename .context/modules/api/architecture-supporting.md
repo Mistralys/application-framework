@@ -357,9 +357,9 @@ namespace Application\API\Connector;
 use AppUtils\ArrayDataCollection as ArrayDataCollection;
 use AppUtils\ClassHelper as ClassHelper;
 use Application\Bootstrap\Screen\APIBootstrap as APIBootstrap;
-use Connectors as Connectors;
 use Connectors\Connector\BaseConnector as BaseConnector;
 use Connectors\Connector\ConnectorException as ConnectorException;
+use Connectors\Connectors as Connectors;
 use Connectors\Headers\HTTPHeadersBasket as HTTPHeadersBasket;
 
 class AppAPIConnector extends BaseConnector
@@ -404,11 +404,11 @@ use AppUtils\ArrayDataCollection as ArrayDataCollection;
 use AppUtils\ConvertHelper\JSONConverter as JSONConverter;
 use Application\API\APIMethodInterface as APIMethodInterface;
 use Connectors\Connector\ConnectorException as ConnectorException;
+use Connectors\Connector\Method\BasePostMethod as BasePostMethod;
 use Connectors\Headers\HTTPHeadersBasket as HTTPHeadersBasket;
-use Connectors_Connector_Method_Post as Connectors_Connector_Method_Post;
 use Throwable as Throwable;
 
-class AppAPIMethod extends Connectors_Connector_Method_Post
+class AppAPIMethod extends BasePostMethod
 {
 	/**
 	 * @param string $methodName

@@ -38,9 +38,12 @@ _SOURCE: BuildMessages, ComposerScripts, CSSClassesGenerator_
                     ├── ModulesOverviewRenderer.php
                     ├── ReadmeOverviewParser.php
                 └── RepositorySync/
-                    └── RepositoryDifference.php
-                    └── RepositorySync.php
-                    └── RepositorySyncException.php
+                    ├── RepositoryDifference.php
+                    ├── RepositorySync.php
+                    ├── RepositorySyncException.php
+                └── RequestCacheKeys/
+                    └── RequestCacheKeysGenerator.php
+                    └── RequestCachePropertyResolver.php
 
 ```
 ###  Path: `/src/classes/Application/Composer/BuildMessages.php`
@@ -256,6 +259,7 @@ use Application\CacheControl\CacheManagerException as CacheManagerException;
 use Application\Composer\IconBuilder\IconBuilder as IconBuilder;
 use Application\Composer\KeywordGlossary\KeywordGlossaryGenerator as KeywordGlossaryGenerator;
 use Application\Composer\ModulesOverview\ModulesOverviewGenerator as ModulesOverviewGenerator;
+use Application\Composer\RequestCacheKeys\RequestCacheKeysGenerator as RequestCacheKeysGenerator;
 use Application\EventHandler\OfflineEvents\Index\EventIndexer as EventIndexer;
 use Application\Exception\ApplicationException as ApplicationException;
 
@@ -386,6 +390,27 @@ class ComposerScripts
 
 
 	public static function doGenerateHtaccess(): void
+	{
+		/* ... */
+	}
+
+
+	public static function generateRequestCacheKeys(): void
+	{
+		/* ... */
+	}
+
+
+	/**
+	 * Writes the cache hash properties into the request classes found in
+	 * the folders (see {@see RequestCacheKeysGenerator}). Applications with
+	 * their own request classes call this from their own build script,
+	 * passing their class folders.
+	 *
+	 * @param FolderInfo[] $folders The class folders to search recursively for request classes.
+	 * @return void
+	 */
+	public static function doGenerateRequestCacheKeys(array $folders): void
 	{
 		/* ... */
 	}
@@ -1804,6 +1829,157 @@ class RepositorySyncException extends ApplicationException
 	public const ERROR_INVALID_COMPOSER_FILE = 9990602;
 	public const ERROR_FORMATTING_NOT_REPRODUCIBLE = 9990603;
 	public const ERROR_CANNOT_WRITE_FILE = 9990604;
+}
+
+
+```
+###  Path: `/src/classes/Application/Composer/RequestCacheKeys/RequestCacheKeysGenerator.php`
+
+```php
+namespace Application\Composer\RequestCacheKeys;
+
+use AppUtils\FileHelper\FolderInfo as FolderInfo;
+use Application\Exception\ApplicationException as ApplicationException;
+use Connectors\Request\BaseRequest as BaseRequest;
+use Connectors\Request\RequestCacheIdentity as RequestCacheIdentity;
+use PhpToken as PhpToken;
+use RecursiveDirectoryIterator as RecursiveDirectoryIterator;
+use RecursiveIteratorIterator as RecursiveIteratorIterator;
+use ReflectionClass as ReflectionClass;
+
+/**
+ * Build-time extraction of the request cache keys: writes the list of
+ * hashed properties into every concrete {@see BaseRequest} subclass as
+ * the generated constants {@see RequestCacheIdentity::CONSTANT_OWNER}
+ * and {@see RequestCacheIdentity::CONSTANT_PROPERTIES}, so the request
+ * identity is derived without reflection at runtime.
+ *
+ * The constants live between the {@see self::MARKER_START} and
+ * {@see self::MARKER_END} marker comments, which are inserted at the
+ * top of the class body when they are absent. Everything between the
+ * markers is overwritten by each run; the rest of the file is never
+ * touched. Only the source file of the class is modified, and only
+ * when the generated content actually changed.
+ *
+ * Abstract classes, interfaces and anonymous classes are skipped:
+ * they have no generated constants and cannot be hashed.
+ *
+ * Which properties take part is decided by the
+ * {@see RequestCachePropertyResolver}.
+ *
+ * @package Application
+ * @subpackage Composer
+ * @see RequestCacheIdentity
+ * @see RequestCachePropertyResolver
+ */
+class RequestCacheKeysGenerator
+{
+	public const ERROR_CLASS_FILE_NOT_FOUND = 9991401;
+	public const ERROR_END_MARKER_MISSING = 9991402;
+	public const ERROR_CLASS_DECLARATION_NOT_FOUND = 9991403;
+	public const ERROR_WRITE_FAILED = 9991404;
+	public const ERROR_START_MARKER_MISSING = 9991405;
+	public const ERROR_ALIASED_REQUEST_CLASS = 9991406;
+	public const MARKER_START = '/* START CACHE HASH PROPERTIES */';
+	public const MARKER_END = '/* END CACHE HASH PROPERTIES */';
+
+	/**
+	 * Finds all classes in the folders that get generated constants.
+	 *
+	 * The folders are scanned as source text, following `extends` clauses
+	 * from the framework's request classes down by short class name, and only
+	 * the resulting candidates are loaded. Loading every class of a large
+	 * application just to check its parent would be slow and memory-hungry.
+	 * An import of a request class under a `use ... as` alias would hide
+	 * its subclasses from the scan, so it fails the build instead of
+	 * silently skipping them.
+	 *
+	 * @return class-string<BaseRequest>[]
+	 * @throws ApplicationException {@see self::ERROR_ALIASED_REQUEST_CLASS}
+	 */
+	public function findClasses(): array
+	{
+		/* ... */
+	}
+
+
+	/**
+	 * Regenerates the constants of all request classes found in the folders.
+	 *
+	 * @return string[] The classes whose source file was changed.
+	 * @throws ApplicationException
+	 */
+	public function generate(): array
+	{
+		/* ... */
+	}
+
+
+	/**
+	 * Finds the classes whose generated constants are out of date
+	 * or missing, without touching any file.
+	 *
+	 * @return string[]
+	 * @throws ApplicationException
+	 */
+	public function findOutdated(): array
+	{
+		/* ... */
+	}
+
+
+	/**
+	 * @param class-string $class
+	 * @param bool $write Whether to write the updated source file. When `false`, only reports whether it would change.
+	 * @return bool Whether the class source differs from the generated content.
+	 * @throws ApplicationException
+	 */
+	public function processClass(string $class, bool $write): bool
+	{
+		/* ... */
+	}
+}
+
+
+```
+###  Path: `/src/classes/Application/Composer/RequestCacheKeys/RequestCachePropertyResolver.php`
+
+```php
+namespace Application\Composer\RequestCacheKeys;
+
+use Connectors\Request\Attributes\ExcludeFromCacheHash as ExcludeFromCacheHash;
+use ReflectionClass as ReflectionClass;
+use ReflectionProperty as ReflectionProperty;
+
+/**
+ * Resolves which properties of a request class are part of its cache
+ * identity. This is the reflection step of the build-time extraction:
+ * the result is written into the class by {@see RequestCacheKeysGenerator},
+ * so the runtime never needs to reflect.
+ *
+ * Every non-static property declared anywhere in the class chain is part
+ * of the identity, unless it is marked with {@see ExcludeFromCacheHash}.
+ * A property that is forgotten in a subclass therefore causes a cache
+ * miss instead of a wrong cache hit.
+ *
+ * Properties contributed by traits are skipped, as are static ones.
+ * A non-private property that is redeclared in a subclass is counted
+ * once, and excluded if any of its declarations says so.
+ *
+ * @package Application
+ * @subpackage Composer
+ * @see RequestCacheKeysGenerator
+ */
+class RequestCachePropertyResolver
+{
+	/**
+	 * @param class-string $class
+	 * @return string[] Sorted property keys in the format `Declaring\Class::propertyName`.
+	 */
+	public function resolve(string $class): array
+	{
+		/* ... */
+	}
 }
 
 

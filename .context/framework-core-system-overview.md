@@ -444,6 +444,8 @@ _SOURCE: Framework Documentation_
         └── exception-usage.md
         └── file-handling.md
         └── folder-structure.md
+        └── insights/
+            ├── 2026-12-16-request-cache-key-build-time-synthesis.md
         └── json-handling.md
         └── project-manifest/
             ├── README.md
@@ -988,6 +990,53 @@ $jsonFile->putData($data);
 - `WhatsNew`: Classes to manage the integrated `What's new?` dialog for new application versions.
 
 ```
+###  Path: `/docs/agents/insights/2026-12-16-request-cache-key-build-time-synthesis.md`
+
+```md
+
+## Synthesis
+
+### Completion Status
+- Date: 2026-12-16
+- Status: COMPLETE
+- Completed by: Standalone Developer Agent
+- Research brief: none found (no plan folder; the work followed a conversation)
+
+### Outcome Summary
+
+The request cache key no longer uses runtime reflection. A build step writes the hashed property list into each concrete request class as a generated constant, and the runtime reads it. A class without its own generated list fails hard when hashed.
+
+### Implementation Summary
+- `RequestCachePropertyResolver` holds the reflection rules (build time only); `RequestCacheKeysGenerator` discovers request classes by source scan and writes or checks the marker block in each class.
+- `RequestCacheIdentity` reads `CACHE_HASH_PROPERTIES`, guarded by `CACHE_HASH_OWNER`, and throws `339014` for a class without its own block (including anonymous classes).
+- Hooked into the framework build and the editor build (`composer generate-request-cache-keys`); the editor's test double was regenerated.
+- Request fixtures that lived inside test files moved to `tests/AppFrameworkTestClasses/Connectors`.
+
+### Documentation Updates
+- Connectors README (Request Cache Identity), framework changelog and the v7.10.0 upgrade guide describe the build step and the new error. The editor dev-changelog notes the build step.
+- The generated `.context` docs still describe the old reflection wording and refresh on the next `ctx generate`.
+
+### Verification Summary
+- Tests run: full framework suite; editor Coma, Links and Pigeon suites and the editor drift test; the full editor suite.
+- Static analysis run: framework PHPStan (clean).
+- Result: framework suite and PHPStan pass. The full editor suite has failures in Mail Forge rendering, a CoMa bundle vocabulary check and variable sources. None involve request hashing; they were not compared against a baseline run.
+
+### Code Insights
+Compiled from `2026-12-16-request-cache-key-build-time.jsonl`.
+
+#### Implementation Decisions
+- [MEDIUM] (decision) RequestCacheIdentity: `CACHE_HASH_OWNER` (`self::class`) detects a subclass that inherited its parent's list, giving a hard failure without reflection.
+- [MEDIUM] (decision) RequestCacheKeysGenerator: discovery scans source text and loads only candidates; `ClassHelper::findClassesInFolder` exhausted memory in the editor. A parent extended through a `use ... as` alias is not found.
+- [MEDIUM] (decision) tests/AppFrameworkTestClasses/Connectors: test-local request subclasses moved to the scanned fixture folder; anonymous ones only fail if their cache is enabled.
+
+#### Follow-Up Items
+- [LOW] (improvement) RequestCacheKeysGenerator: a one-line class body (`{ }`) gets the block glued before the brace; valid but ugly.
+- [LOW] (debt) tests/application/storage/logs/error: test runs leave large `.trace` files that flood broad greps; consider ignoring or cleaning them.
+
+### Additional Comments
+- Run `composer dumpautoload` in the editor after pulling framework changes, or its classmap misses the new generator classes.
+
+```
 ###  Path: `/docs/agents/json-handling.md`
 
 ```md
@@ -1067,7 +1116,7 @@ $null = JSONConverter::json2var('null'); // Returns NULL
 
 Canonical "Source of Truth" for AI agent sessions working with the Application Framework codebase.
 
-> **Important:** Due to the size of this codebase (1,545+ class files), a single monolithic manifest
+> **Important:** Due to the size of this codebase (well over a thousand class files; see [Migration Status](constraints.md#migration-status)), a single monolithic manifest
 > cannot cover the full API surface and data flows. This manifest handles **cross-cutting concerns**
 > (conventions, testing, orientation). Module-specific architecture and API documentation is maintained
 > separately in the `/.context/` folder via the CTX Generator — see the Context Documentation section below.
@@ -1133,8 +1182,8 @@ class ModulesOverviewGenerator
 
 ### Migration Status
 
-- **~1,031 files use namespaces** (67%).
-- **~514 files still use the legacy convention** (33%).
+- **1,649 PHP files** under `src/classes`: **1,139 use namespaces** (69%) and **510 still use the legacy convention** (31%, files without a `namespace` declaration). Refreshed 2026-11-27.
+- **This is the only place these numbers are maintained.** Other documents describe the size qualitatively and link here; refresh the figures here after a namespace migration.
 - Legacy classes are concentrated in older modules: Admin screens, AjaxMethods, DBHelper UI, and various Application subsystems.
 - Migration is incremental — legacy classes may reference namespaced classes and vice versa.
 
@@ -1491,22 +1540,30 @@ See [tests/application/assets/classes/TestDriver/Area/TestingScreen/CountryReque
 
 ---
 
-## PHPStan Baseline (`phpstan-result.txt`)
+## PHPStan Baseline (`phpstan-baseline.neon`)
 
 ### Rule
 
-**Any commit that changes the PHPStan error count must also update `phpstan-result.txt` in the
-same commit.** The file serves as a human-readable baseline snapshot of the current static-analysis
-state. When the count drifts, agents in subsequent sessions compare against a stale baseline and
-may incorrectly assess the static-analysis health of the codebase.
+`phpstan-baseline.neon` is committed at the repository root and included from `phpstan.neon`
+via its `includes:` block. It holds the static-analysis errors that were accepted as pre-existing
+at the time it was generated. **`composer analyze` must exit `0`**: PHPStan fails the build on any
+error that is not already listed in the baseline, so a new error introduced by a change surfaces
+immediately rather than silently inflating an error count nobody is comparing against.
 
-Regenerate with:
+**Never hand-edit `phpstan-baseline.neon`.** Regenerate it only via:
 
 ```
-composer analyze-save
+composer analyze-baseline
 ```
 
-This is equivalent to running `composer analyze` and writing the output to `phpstan-result.txt`.
+...and only when an error was fixed (shrinking the baseline) or the accepted state is being
+deliberately changed (e.g. a new, temporarily-tolerated error is being accepted). Review the
+resulting diff before committing — an unexpected addition to the baseline is a new error being
+suppressed rather than fixed.
+
+The baseline is **not** a place to put the suppressions this manifest already prohibits elsewhere
+(e.g. `trait.unused`, see above) — those rules apply regardless of whether the suppression is
+written in `phpstan.neon`'s `ignoreErrors:` or regenerated into `phpstan-baseline.neon`.
 
 ---
 
@@ -1699,6 +1756,42 @@ a reference to the singleton never ends up pointing at stale, detached data.
 
 ---
 
+## Connectors
+
+- **Always send through `Connectors\Request\BaseRequest`.** Connector code must never build
+  `HTTP_Request2` instances directly — all outgoing requests go through a
+  `BaseRequest` subclass (e.g. `Connectors\Request\MethodRequest`,
+  `Connectors\Request\URLRequest`), so method validation, body delivery, and response
+  code checks stay consistent across the codebase.
+- **Per-method facts live in the registry.** Which HTTP methods are supported,
+  whether a method carries a request body, and a method's default success
+  response codes are all defined in a single place:
+  `Connectors\Request\HTTPMethod`. Do not re-introduce a separate list of
+  supported methods, body-carrying methods, or default codes elsewhere.
+- **Transport failures are `ConnectorException`.** A failed send (e.g. a
+  connection error, timeout, or other transport-layer failure) surfaces as a
+  `Connectors\Connector\ConnectorException` with code `339009`, not a raw
+  `HTTP_Request2_Exception` — callers only need to catch the one exception
+  type.
+- **Parse RFC 9457 errors with `ProblemDetail`.** Use
+  `ConnectorResponse::getProblemDetail()` / `ConnectorException::getProblemDetail()`
+  (`Connectors\Response\ProblemDetail`); never write a per-connector copy of the parser.
+- **Remote document parsers are lenient.** Parsers for remote documents (such as
+  `ProblemDetail`) return `null` instead of throwing, check the JSON object notation up
+  front, and tolerate a UTF-8 BOM. Remote text coming out of them is untrusted and must be
+  escaped on render.
+- **Never set `ssl_verify_*` directly.** TLS verification is controlled by
+  `Connectors\Request\TLSSettings`, via the request (`setTLSVerification()`,
+  `setTLSCAFile()`) or the app settings (`setConnectorsTLSVerify()`,
+  `setConnectorsTLSCAFile()`). The fallbacks come from `TLSDefaultsInterface`;
+  `BaseRequest::createTLSSettings()` is the single wiring point, so overrides must wrap
+  or call the parent. The runtime kill switch (`connectors_tls_verification_disabled`)
+  is documented in the
+  [Connectors README](/src/classes/Connectors/README.md#emergency-kill-switch).
+  A missing CA file fails with code `339010`.
+
+---
+
 ## Known Gotchas
 
 ### `Application::createUser()` — cache
@@ -1793,7 +1886,7 @@ How codebase knowledge is structured and delivered to AI agents working on the A
 
 ## Why Module-Based Context
 
-The Application Framework codebase contains **1,545+ class files** across dozens of modules. A traditional project manifest with a single API surface document and monolithic data-flow descriptions would be too large to fit in an agent's context window and too slow to scan.
+The Application Framework codebase contains **well over a thousand class files** (see [Migration Status](constraints.md#migration-status)) across dozens of modules. A traditional project manifest with a single API surface document and monolithic data-flow descriptions would be too large to fit in an agent's context window and too slow to scan.
 
 Instead, the project uses a **two-tier documentation strategy**:
 
@@ -1964,7 +2057,7 @@ Each `module-context.yaml` declares the sources (files, trees, classes) that the
 | getUserScopedCacheKeyParameters | UserScopedCacheInterface method; returns method-specific cache key parameters excluding user identification; _userScope is a reserved key and the trait-injected value always takes precedence | api-cache |
 | HtaccessGenerator | generates Apache .htaccess for RESTful URL rewriting of /api/ paths | api-openapi |
 | HTML_QuickForm2 | underlying PHP form library wrapped and extended by the UI Form module | ui-form |
-| HTTP connector | base class for building typed REST API clients with GET/POST/PUT/DELETE support | connectors |
+| HTTP connector | base class for building typed REST API clients with GET/HEAD/POST/PUT/PATCH/DELETE support | connectors |
 | IconBuilder | build-time code generator that reads custom-icons.json and writes typed PHP and JS icon accessor methods into target files | composer |
 | invalidateCache | CacheableAPIMethodTrait: deletes all cache files for this method by delegating to APICacheManager::invalidateMethod | api-cache |
 | invalidateMethod | APICacheManager static method; deletes the entire MethodName cache subfolder; no-op if folder does not exist | api-cache |
@@ -2003,6 +2096,7 @@ Each `module-context.yaml` declares the sources (files, trees, classes) that the
 | param handler | internal pipeline component that reads parameter values during method processing | api-parameters |
 | ParameterConverter | converts APIParameterInterface instances to OpenAPI parameter objects or request body schema properties | api-openapi |
 | ParamTypeSelector | fluent builder returned by addParam for choosing the parameter type | api-parameters |
+| problem details | RFC 9457 ProblemDetail parsing, accessible from ConnectorResponse and ConnectorException | connectors |
 | processReturn | test helper on BaseAPIMethod; executes the method without sending a response | api |
 | Properties Grid | key/value table component for rendering record detail views | ui-properties-grid |
 | readFromCache | CacheableAPIMethodTrait: returns null on missing file, invalid strategy check, or corrupt JSON; on a corrupt file the file is automatically deleted before returning null; returns parsed array on a valid cache hit | api-cache |
@@ -2028,6 +2122,7 @@ Each `module-context.yaml` declares the sources (files, trees, classes) that the
 | SystemMailTransportInterface | delivery seam with label, diagnostics and send(PHPMailer) | system-mails |
 | TestMailSender | sends a diagnostic test mail and returns a TestMailResult instead of throwing | system-mails |
 | theme override | mechanism for transparently replacing framework templates at the application level | ui-themes |
+| TLS verification | secure-by-default certificate checks, per-request override and CA file | connectors |
 | Tool container | orchestrator that boots the environment, checks cache, runs a tool, stores the result | ai |
 | Tree widget | hierarchical navigation component with nestable nodes supporting icons and action buttons | ui-tree |
 | TypeMapper | maps framework API parameter type labels to OpenAPI 3.1 type/format pairs | api-openapi |
@@ -2064,7 +2159,7 @@ Total: 28 modules across 1 package.
 | `api-parameters` | API Parameters | Complete parameter type system for API methods. Provides typed parameter classes (StringParameter, ClearableStringParameter, IntegerParameter, BooleanParameter, JSONParameter, IDListParameter, StringListParameter, Base64FileParameter), reusable domain-specific common types (AliasParameter, DateParameter, EmailParameter, etc.), a fluent registration API (APIParamManager, ParamTypeSelector), cross-parameter validation rules (OrRule, RequiredIfOtherIsSetRule, RequiredIfOtherValueEquals), per-parameter validations (RequiredValidation, EnumValidation, RegexValidation, CallbackValidation), selectable value lookups (SelectableValueParamInterface), header parameter support (APIHeaderParameterInterface), removed-parameter declarations (RemovedParameter, RemovedParamCollection) for rejecting requests that still send a parameter name the API method has stopped accepting, raw-value sources (ParamValueSourceInterface, RequestValueSource, JSONBodyValueSource) that abstract where a parameter's raw value comes from, and the internal handler pipeline (BaseParamHandler, BaseRuleHandler) that bridges parameters and rules into the API method processing lifecycle. | `src/classes/Application/API/Parameters/` | `.context/modules/api/parameters/` | api, api-openapi, api-cache, countries-api, media |
 | `application-sets` | Application Sets | Configuration-level system to control which administration areas are enabled per application instance, supporting multiple feature configurations. | `src/classes/Application/AppSets/` | `.context/modules/application-sets/` | db-helper, admin |
 | `composer` | Application Composer | Build-time utilities that generate Markdown documentation artefacts (Modules Overview and Keyword Glossary) from module-context.yaml files discovered throughout the codebase, generate the OpenAPI 3.1 specification JSON, generate the API .htaccess for RESTful URL rewriting, and rebuild application custom icon methods from JSON definitions. Includes a shared BuildMessages registry for build-time notices. All steps are orchestrated by ComposerScripts::build(). | `src/classes/Application/Composer/` | `.context/modules/composer/` | event-handler |
-| `connectors` | Connectors | Scaffold for building HTTP connector classes to access external APIs, supporting GET, POST, PUT, and DELETE methods. | `src/classes/Connectors/` | `.context/modules/connectors/` | api |
+| `connectors` | Connectors | Scaffold for building HTTP connector classes to access external APIs, supporting GET, HEAD, POST, PUT, PATCH, and DELETE methods. | `src/classes/Connectors/` | `.context/modules/connectors/` | api |
 | `countries` | Countries | Country management following the DBHelper Collection/Record pattern. Application_Countries (singleton collection) manages Application_Countries_Country records, supporting lookup by ID or ISO code, ISO aliases (e.g. uk→gb), invariant country (zz) handling, locale code parsing, and filter criteria. Includes admin UI for country CRUD, AI tool integrations, domain events, user rights, and UI components (navigator, selector, button bar, flag icons). | `src/classes/Application/Countries/` | `.context/modules/countries/` | countries-api, db-helper, event-handler, ui, ai |
 | `countries-api` | Countries API | Reusable trait-based infrastructure for country parameter handling in API methods. Provides two complementary patterns: AppCountryAPITrait (singular — resolves one Application_Countries_Country from countryID or countryISO) and AppCountriesAPITrait (plural — resolves Application_Countries_Country[] from countryIDs or countryISOs). Both enforce mutual exclusivity via OrRule. Parameter classes live in Params/; OrRule components live in ParamSets/. | `src/classes/Application/Countries/API/` | `.context/modules/countries/api/` | countries, api, api-parameters |
 | `db-helper` | DBHelper | Provides database abstraction for manual SQL operations and an ORM-like record collection system with filtering, events, and CRUD operations. | `src/classes/DBHelper/` | `.context/modules/db-helper/` | event-handler, ui, ui-datagrid, application-sets, api-clients, countries, media |
@@ -2593,12 +2688,20 @@ explicitly with:
 composer test-group -- live-http
 ```
 
+**Rule:** run `composer test-group -- live-http` after every `pear/http_request2` update, before
+committing the lock file. `Connectors\Request\Adapter\CurlAdapter` can be retired once
+`RequestMethodsLiveHTTPTest` passes with the stock adapter (temporarily point
+`ADAPTER_CLASSES[ADAPTER_CURL]` at `HTTP_Request2_Adapter_Curl`). The default-suite
+`AppFrameworkTests\Connectors\CurlAdapterUpstreamContractTest` (not live-HTTP; no network) is a
+structural guard that fails if the upstream hooks `CurlAdapter` relies on are renamed or removed.
+
 Tests in this group:
 
 | Test Class | Methods |
 |---|---|
 | `AppFrameworkTests\Ajax\AjaxRequestTest` | All (class-level `#[Group('live-http')]`) |
 | `AppFrameworkTests\Connectors\RequestTest` | `test_adapterSockets`, `test_adapterCURL` |
+| `AppFrameworkTests\Connectors\RequestMethodsLiveHTTPTest` | All — proves the curl adapter's body-delivery fix (`Connectors\Request\Adapter\CurlAdapter`) over real HTTP: `test_bodyIsDeliveredIntact()` is a data-provider matrix over `{curl, socket} × {POST, PUT, PATCH, DELETE}` sent to `request-tests/endpoint-echo.php`, asserting the echoed method, `Content-Type`, `Content-Length` and body are correct and `Transfer-Encoding` is never `chunked` — proving the original `PATCH` hang and the `PUT` dual `chunked`/`Content-Length` defect are both fixed, for both adapters. `test_binaryBodyIsDeliveredIntact()` runs the same matrix with a body of all bytes `0x00`-`0xFF` plus multi-byte UTF-8 text sent as `application/octet-stream`, compared via the echo endpoint's lossless `bodyBase64` field (the `body` field stays empty for non-UTF-8 bodies, which the test also asserts). `test_patchWithNoContentSucceeds()` proves a bodyless `204` response still completes. `test_headRequestSucceeds()` proves a `HEAD` request succeeds with `200` and an empty body on both adapters, checked through the endpoint's `X-Echo-Method` and `X-Echo-Content-Length` headers. `test_unexpectedResponseCodeFails()` proves a response code excluded by `setExpectedResponseCodes()` fails with code 339002 and carries the real response. `test_transportFailureIsWrappedAsConnectorException()` proves a request to a closed local port surfaces as code 339009, never a raw PEAR exception. `test_redirect303SwitchesToGet()` is a matrix over `{curl, socket} × {POST, PUT}` against `request-tests/endpoint-redirect.php`: the follow-up is a bodyless GET, except curl PUT, which fails as a transport error (documented in `CurlAdapter`). `test_emptyPostBodyIsDelivered()` proves an empty-body POST announces `Content-Length: 0` without chunked encoding on both adapters. |
 | `AppFrameworkTests\API\UnexpectedThrowableLiveHTTPTest` | All — proves a pre-collector throwable dispatched via the real `process()` path (not `processReturn()`) never escapes as an HTML page or HTTP 200. |
 | `AppFrameworkTests\API\ErrorPayloadRedactionLiveHTTPTest` | All — proves the `ErrorResponse` redaction shape over real HTTP dispatch matches the in-process `ErrorResponseTest` coverage. Cannot itself exercise the production ("not devel") redaction branch, since this test suite's own environment is permanently "dev" — see `ErrorResponseTest::withDevelEnvironment()` for that branch. |
 | `AppFrameworkTests\API\RemovedParamLiveHTTPTest` | All — proves a request still sending a declared removed parameter is rejected with the stable `ERROR_REMOVED_PARAMETER_USED` (183009) error over the real `process()` path, never HTTP 200 or an HTML page. |
@@ -2612,9 +2715,13 @@ the CI pipeline and local runs without a web server will fail with network error
 
 ## Reusable test patterns
 
-- **Overridable protected factory pattern:** to let a test inject a collaborator a production class builds internally (e.g. `RequestBodyReader`), give the production class a `protected` factory method (`BaseAPIMethod::createRequestBodyReader()`), then in a `TestDriver` fixture subclass override it to return an injected test double when one has been set via a `setXxx()` method, falling back to `parent::createXxx()` otherwise; add a thin `exposeXxx()` public accessor when a test needs to inspect the real (non-overridden) default's state. See `TestDriver\API\RequestBodyCeilingTestMethod` (`createRequestBodyReader()` / `setTestReader()` / `exposeCreateRequestBodyReader()`), used by `RequestBodyCeilingTest`.
+- **Overridable protected factory pattern:** to let a test inject a collaborator a production class builds internally (e.g. `RequestBodyReader`), give the production class a `protected` factory method (`BaseAPIMethod::createRequestBodyReader()`), then in a `TestDriver` fixture subclass override it to return an injected test double when one has been set via a `setXxx()` method, falling back to `parent::createXxx()` otherwise (second example: `BaseRequest::createTLSSettings()`, overridden by `TestDriver\Connectors\RecordingRequest`); **constructor-time variant:** when the factory is called from within the production constructor (as `createTLSSettings()` is, from `BaseRequest::__construct()`), a `setXxx()` would run too late, so take the collaborator as an optional trailing constructor parameter and store it in a private property *before* `parent::__construct()`, with the factory override returning the injected one when present; add a thin `exposeXxx()` public accessor when a test needs to inspect the real (non-overridden) default's state. See `TestDriver\API\RequestBodyCeilingTestMethod` (`createRequestBodyReader()` / `setTestReader()` / `exposeCreateRequestBodyReader()`), used by `RequestBodyCeilingTest`.
 - **Suppressed-warning assertion pattern (`error_reporting() & $errno`):** to assert that a call site never surfaces a PHP warning — even one normally raised by a native function (e.g. `ini_parse_quantity()` on malformed input) — install a `set_error_handler()` that checks `(error_reporting() & $errno) === 0` before recording the error; a true result means the warning was suppressed exactly as the `@` operator would mirror it (suppression sets `error_reporting()` to 0 for the call's duration but still invokes a custom handler), distinguishing a genuinely suppressed warning from one that would otherwise have surfaced. See `RequestBodyReaderTest::test_unreadableStreamThrowsReadFailed()` and its resolver-test uses.
 - **`// region: AC-NN` grouping convention:** group test methods under a `// region: AC-NN — <short description>` comment naming the acceptance criterion (or criteria) they verify, one region per AC or tightly related AC cluster, so a reviewer can map test methods back to the WP's acceptance criteria without cross-referencing the ledger. See `RequestBodyCeilingTest.php` (`// region: AC-04`, `AC-05`, `AC-06`) and `JSONBodyParamResolutionTest.php` (`// region: AC-01`, `AC-02`, `AC-05`).
+- **Overridable-seam test pattern (recording/throwing double):** to test a call site that must distinguish a successful transport call from specific transport-level exceptions without a real network call, give the production class a single `protected` seam around the external call (e.g. `Connectors\Request\BaseRequest::executeHTTPRequest()`, defaulting to `return $request->send();`), then in a `TestDriver` fixture subclass override that seam to record what it was given and either return a canned result or throw a configured exception. See `TestDriver\Connectors\RecordingRequest` (`executeHTTPRequest()` / `setCannedResponse()` / `setExceptionToThrow()` / `getRecordedRequest()`), used by `RequestSendingTest`.
+- **Counting collection rows:** count rows with `countRecords()`, never `count(...->getAll())`. `getAll()` memoises its result on the collection instance, and collections obtained from `AppFactory` (e.g. `AppFactory::createMessageLog()`) are shared instances, so the memo survives the per-test transaction rollback and `cleanUpTables()` and yields stale counts. `countRecords()` queries the database on every call, so absolute expected values (including `0`) can be asserted. See `AppSettingsEditFormTest::test_process_rejectedValueStoresNothing`.
+- **Namespace-migration guard:** when a module's legacy `Connectors_*`-style classes move into a namespace, add a test that pins the migration so the class map, the tree and the Rector config cannot drift apart: every map target exists, every map source is gone, no two sources share a target, and all module files carry a `namespace` declaration. Copy it per migration. See `AppFrameworkTests\Connectors\NamespaceMigrationTest`.
+- **Upstream-contract guard:** when a workaround depends on internals of a vendor class (e.g. a protected hook or property), add a reflection test in the default suite that asserts those internals still exist with the expected visibility and signature, so a vendor update fails a unit test instead of silently disabling the workaround. Share one hint constant across the assertion messages that names the workaround and the README section describing it. See `AppFrameworkTests\Connectors\CurlAdapterUpstreamContractTest` (`HINT`).
 
 ---
 

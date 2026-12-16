@@ -419,10 +419,14 @@ _SOURCE: Tree of PHP Class Files_
             │   ├── module-context.yaml
             ├── AppSettings/
             │   ├── Admin/
+            │   │   ├── AppSettingValueRule.php
+            │   │   ├── AppSettingsEditForm.php
+            │   │   ├── AppSettingsEditResult.php
             │   │   ├── Screens/
             │   │   │   └── AppSettingsDevelMode.php
             │   ├── AppSettingDef.php
             │   ├── AppSettingRecord.php
+            │   ├── AppSettingWriter.php
             │   ├── AppSettingsFilterCriteria.php
             │   ├── AppSettingsFilterSettings.php
             │   ├── AppSettingsRegistry.php
@@ -529,6 +533,9 @@ _SOURCE: Tree of PHP Class Files_
             │   │   ├── RepositoryDifference.php
             │   │   ├── RepositorySync.php
             │   │   ├── RepositorySyncException.php
+            │   ├── RequestCacheKeys/
+            │   │   ├── RequestCacheKeysGenerator.php
+            │   │   ├── RequestCachePropertyResolver.php
             │   ├── module-context.yaml
             ├── ConfigSettings/
             │   ├── AppConfig.php
@@ -1598,10 +1605,12 @@ _SOURCE: Tree of PHP Class Files_
             │   ├── ConnectorException.php
             │   ├── ConnectorInterface.php
             │   ├── Method/
-            │   │   ├── Delete.php
-            │   │   ├── Get.php
-            │   │   ├── Post.php
-            │   │   ├── Put.php
+            │   │   ├── BaseDeleteMethod.php
+            │   │   ├── BaseGetMethod.php
+            │   │   ├── BaseHeadMethod.php
+            │   │   ├── BasePatchMethod.php
+            │   │   ├── BasePostMethod.php
+            │   │   ├── BasePutMethod.php
             │   ├── Stub/
             │   │   ├── Method/
             │   │   │   └── StubFailureMethod.php
@@ -1611,20 +1620,33 @@ _SOURCE: Tree of PHP Class Files_
             ├── Headers/
             │   ├── HTTPHeader.php
             │   ├── HTTPHeadersBasket.php
+            ├── MediaType.php
             ├── ProxyConfiguration.php
             ├── README.md
-            ├── Request.php
             ├── Request/
-            │   ├── Cache.php
-            │   ├── Method.php
+            │   ├── Adapter/
+            │   │   ├── CurlAdapter.php
+            │   ├── AppConfigTLSDefaults.php
+            │   ├── Attributes/
+            │   │   ├── ExcludeFromCacheHash.php
+            │   ├── BaseRequest.php
+            │   ├── CacheHashSourceInterface.php
+            │   ├── HTTPMethod.php
+            │   ├── KillSwitchTLSDefaults.php
+            │   ├── MethodRequest.php
+            │   ├── RequestCache.php
+            │   ├── RequestCacheIdentity.php
             │   ├── RequestSerializer.php
-            │   ├── URL.php
-            ├── Response.php
+            │   ├── TLSDefaultsInterface.php
+            │   ├── TLSSettings.php
+            │   ├── URLRequest.php
             ├── Response/
+            │   ├── ConnectorResponse.php
+            │   ├── ProblemDetail.php
+            │   ├── ResponseCode.php
             │   ├── ResponseEndpointError.php
             │   ├── ResponseError.php
             │   ├── ResponseSerializer.php
-            ├── ResponseCode.php
             ├── module-context.yaml
         └── DBHelper/
             ├── API/

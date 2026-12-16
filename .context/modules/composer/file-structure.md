@@ -42,6 +42,9 @@ _SOURCE: Tree of PHP Class Files_
                     ├── RepositoryDifference.php
                     ├── RepositorySync.php
                     ├── RepositorySyncException.php
+                └── RequestCacheKeys/
+                    ├── RequestCacheKeysGenerator.php
+                    ├── RequestCachePropertyResolver.php
                 └── module-context.yaml
 
 ```

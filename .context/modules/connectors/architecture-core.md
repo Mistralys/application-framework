@@ -12,20 +12,20 @@ _SOURCE: Connector base classes and method signatures_
                 ├── ConnectorException.php
                 ├── ConnectorInterface.php
                 ├── Method/
-                │   ├── Delete.php
-                │   ├── Get.php
-                │   ├── Post.php
-                │   ├── Put.php
+                │   ├── BaseDeleteMethod.php
+                │   ├── BaseGetMethod.php
+                │   ├── BaseHeadMethod.php
+                │   ├── BasePatchMethod.php
+                │   ├── BasePostMethod.php
+                │   ├── BasePutMethod.php
                 ├── Stub/
                 │   ├── Method/
                 │   │   └── StubFailureMethod.php
                 ├── StubConnector.php
             └── Connectors.php
             └── ConnectorsException.php
+            └── MediaType.php
             └── ProxyConfiguration.php
-            └── Request.php
-            └── Response.php
-            └── ResponseCode.php
 
 ```
 ###  Path: `/src/classes/Connectors/Connector/BaseConnector.php`
@@ -38,10 +38,10 @@ use AppUtils\ConvertHelper as ConvertHelper;
 use Application_Request as Application_Request;
 use Application_Traits_Loggable as Application_Traits_Loggable;
 use Application_Traits_Simulatable as Application_Traits_Simulatable;
-use Connectors_Request as Connectors_Request;
-use Connectors_Request_Method as Connectors_Request_Method;
-use Connectors_Request_URL as Connectors_Request_URL;
-use Connectors_Response as Connectors_Response;
+use Connectors\Request\BaseRequest as BaseRequest;
+use Connectors\Request\MethodRequest as MethodRequest;
+use Connectors\Request\URLRequest as URLRequest;
+use Connectors\Response\ConnectorResponse as ConnectorResponse;
 
 abstract class BaseConnector implements ConnectorInterface
 {
@@ -63,13 +63,13 @@ abstract class BaseConnector implements ConnectorInterface
 	abstract public function getURL(): string;
 
 
-	public function getActiveResponse(): ?Connectors_Response
+	public function getActiveResponse(): ?ConnectorResponse
 	{
 		/* ... */
 	}
 
 
-	public function requireActiveResponse(): Connectors_Response
+	public function requireActiveResponse(): ConnectorResponse
 	{
 		/* ... */
 	}
@@ -111,10 +111,10 @@ use AppUtils\ConvertHelper as ConvertHelper;
 use Application_Request as Application_Request;
 use Application_Traits_Loggable as Application_Traits_Loggable;
 use Application_Traits_Simulatable as Application_Traits_Simulatable;
-use Connectors_Request as Connectors_Request;
-use Connectors_Request_Method as Connectors_Request_Method;
-use Connectors_Request_URL as Connectors_Request_URL;
-use Connectors_Response as Connectors_Response;
+use Connectors\Request\BaseRequest as BaseRequest;
+use Connectors\Request\MethodRequest as MethodRequest;
+use Connectors\Request\URLRequest as URLRequest;
+use Connectors\Response\ConnectorResponse as ConnectorResponse;
 
 abstract class BaseConnector implements ConnectorInterface
 {
@@ -136,13 +136,13 @@ abstract class BaseConnector implements ConnectorInterface
 	abstract public function getURL(): string;
 
 
-	public function getActiveResponse(): ?Connectors_Response
+	public function getActiveResponse(): ?ConnectorResponse
 	{
 		/* ... */
 	}
 
 
-	public function requireActiveResponse(): Connectors_Response
+	public function requireActiveResponse(): ConnectorResponse
 	{
 		/* ... */
 	}
@@ -181,9 +181,10 @@ namespace Connectors\Connector;
 
 use Application_Interfaces_Loggable as Application_Interfaces_Loggable;
 use Application_Traits_Loggable as Application_Traits_Loggable;
-use Connectors_Request_Method as Connectors_Request_Method;
-use Connectors_Request_URL as Connectors_Request_URL;
-use Connectors_Response as Connectors_Response;
+use Connectors\Request\BaseRequest as BaseRequest;
+use Connectors\Request\MethodRequest as MethodRequest;
+use Connectors\Request\URLRequest as URLRequest;
+use Connectors\Response\ConnectorResponse as ConnectorResponse;
 
 /**
  * Base class for connector methods.
@@ -227,9 +228,10 @@ namespace Connectors\Connector;
 
 use Application_Interfaces_Loggable as Application_Interfaces_Loggable;
 use Application_Traits_Loggable as Application_Traits_Loggable;
-use Connectors_Request_Method as Connectors_Request_Method;
-use Connectors_Request_URL as Connectors_Request_URL;
-use Connectors_Response as Connectors_Response;
+use Connectors\Request\BaseRequest as BaseRequest;
+use Connectors\Request\MethodRequest as MethodRequest;
+use Connectors\Request\URLRequest as URLRequest;
+use Connectors\Response\ConnectorResponse as ConnectorResponse;
 
 /**
  * Base class for connector methods.
@@ -271,10 +273,10 @@ abstract class BaseConnectorMethod implements Application_Interfaces_Loggable
 ```php
 namespace Connectors\Connector;
 
-use AppUtils\ConvertHelper as ConvertHelper;
 use Connectors\ConnectorsException as ConnectorsException;
-use Connectors_Request as Connectors_Request;
-use Connectors_Response as Connectors_Response;
+use Connectors\Request\BaseRequest as BaseRequest;
+use Connectors\Response\ConnectorResponse as ConnectorResponse;
+use Connectors\Response\ProblemDetail as ProblemDetail;
 use HTTP_Request2_Response as HTTP_Request2_Response;
 use JsonException as JsonException;
 use Throwable as Throwable;
@@ -290,13 +292,20 @@ class ConnectorException extends ConnectorsException
 {
 	public const ERROR_NO_ACTIVE_RESPONSE_AVAILABLE = 42401;
 
+	/**
+	 * Lower-case names of the headers whose values are replaced
+	 * in {@see self::getDeveloperInfo()}.
+	 */
+	public const REDACTED_HEADERS = ['authorization', 'proxy-authorization', 'cookie', 'set-cookie', 'x-api-key'];
+	public const REDACTED_VALUE = '[redacted]';
+
 	public function getConnector(): ConnectorInterface
 	{
 		/* ... */
 	}
 
 
-	public function setRequest(Connectors_Request $request): self
+	public function setRequest(BaseRequest $request): self
 	{
 		/* ... */
 	}
@@ -308,7 +317,7 @@ class ConnectorException extends ConnectorsException
 	}
 
 
-	public function getRequest(): ?Connectors_Request
+	public function getRequest(): ?BaseRequest
 	{
 		/* ... */
 	}
@@ -336,13 +345,13 @@ class ConnectorException extends ConnectorsException
 	}
 
 
-	public function setConnectorResponse(Connectors_Response $response): self
+	public function setConnectorResponse(ConnectorResponse $response): self
 	{
 		/* ... */
 	}
 
 
-	public function getConnectorResponse(): ?Connectors_Response
+	public function getConnectorResponse(): ?ConnectorResponse
 	{
 		/* ... */
 	}
@@ -354,6 +363,32 @@ class ConnectorException extends ConnectorsException
 	}
 
 
+	/**
+	 * The RFC 9457 problem details of the failed response, resolved from
+	 * the attached raw response first, then from the connector response.
+	 * Resolved once and cached; attaching a response resets the cache.
+	 *
+	 * @return ProblemDetail|null `null` if no response is attached, or it holds no problem.
+	 */
+	public function getProblemDetail(): ?ProblemDetail
+	{
+		/* ... */
+	}
+
+
+	public function hasProblemDetail(): bool
+	{
+		/* ... */
+	}
+
+
+	/**
+	 * Describes the failed request and response for developers.
+	 *
+	 * The values of credential headers ({@see self::REDACTED_HEADERS})
+	 * are replaced with {@see self::REDACTED_VALUE}. Outside the CLI,
+	 * the result is HTML and every interpolated value is escaped.
+	 */
 	public function getDeveloperInfo(): string
 	{
 		/* ... */
@@ -367,10 +402,10 @@ class ConnectorException extends ConnectorsException
 ```php
 namespace Connectors\Connector;
 
-use AppUtils\ConvertHelper as ConvertHelper;
 use Connectors\ConnectorsException as ConnectorsException;
-use Connectors_Request as Connectors_Request;
-use Connectors_Response as Connectors_Response;
+use Connectors\Request\BaseRequest as BaseRequest;
+use Connectors\Response\ConnectorResponse as ConnectorResponse;
+use Connectors\Response\ProblemDetail as ProblemDetail;
 use HTTP_Request2_Response as HTTP_Request2_Response;
 use JsonException as JsonException;
 use Throwable as Throwable;
@@ -386,13 +421,20 @@ class ConnectorException extends ConnectorsException
 {
 	public const ERROR_NO_ACTIVE_RESPONSE_AVAILABLE = 42401;
 
+	/**
+	 * Lower-case names of the headers whose values are replaced
+	 * in {@see self::getDeveloperInfo()}.
+	 */
+	public const REDACTED_HEADERS = ['authorization', 'proxy-authorization', 'cookie', 'set-cookie', 'x-api-key'];
+	public const REDACTED_VALUE = '[redacted]';
+
 	public function getConnector(): ConnectorInterface
 	{
 		/* ... */
 	}
 
 
-	public function setRequest(Connectors_Request $request): self
+	public function setRequest(BaseRequest $request): self
 	{
 		/* ... */
 	}
@@ -404,7 +446,7 @@ class ConnectorException extends ConnectorsException
 	}
 
 
-	public function getRequest(): ?Connectors_Request
+	public function getRequest(): ?BaseRequest
 	{
 		/* ... */
 	}
@@ -432,13 +474,13 @@ class ConnectorException extends ConnectorsException
 	}
 
 
-	public function setConnectorResponse(Connectors_Response $response): self
+	public function setConnectorResponse(ConnectorResponse $response): self
 	{
 		/* ... */
 	}
 
 
-	public function getConnectorResponse(): ?Connectors_Response
+	public function getConnectorResponse(): ?ConnectorResponse
 	{
 		/* ... */
 	}
@@ -450,6 +492,32 @@ class ConnectorException extends ConnectorsException
 	}
 
 
+	/**
+	 * The RFC 9457 problem details of the failed response, resolved from
+	 * the attached raw response first, then from the connector response.
+	 * Resolved once and cached; attaching a response resets the cache.
+	 *
+	 * @return ProblemDetail|null `null` if no response is attached, or it holds no problem.
+	 */
+	public function getProblemDetail(): ?ProblemDetail
+	{
+		/* ... */
+	}
+
+
+	public function hasProblemDetail(): bool
+	{
+		/* ... */
+	}
+
+
+	/**
+	 * Describes the failed request and response for developers.
+	 *
+	 * The values of credential headers ({@see self::REDACTED_HEADERS})
+	 * are replaced with {@see self::REDACTED_VALUE}. Outside the CLI,
+	 * the result is HTML and every interpolated value is escaped.
+	 */
 	public function getDeveloperInfo(): string
 	{
 		/* ... */
@@ -466,7 +534,7 @@ namespace Connectors\Connector;
 use AppUtils\ClassHelper\BaseClassHelperException as BaseClassHelperException;
 use Application_Interfaces_Loggable as Application_Interfaces_Loggable;
 use Application_Interfaces_Simulatable as Application_Interfaces_Simulatable;
-use Connectors_Response as Connectors_Response;
+use Connectors\Response\ConnectorResponse as ConnectorResponse;
 
 /**
  * Base class for connector implementations: offers a number
@@ -511,12 +579,12 @@ interface ConnectorInterface extends Application_Interfaces_Simulatable, Applica
 
 	/**
 	 * Retrieves the response object from the last request.
-	 * @return Connectors_Response|null
+	 * @return ConnectorResponse|null
 	 */
-	public function getActiveResponse(): ?Connectors_Response;
+	public function getActiveResponse(): ?ConnectorResponse;
 
 
-	public function requireActiveResponse(): Connectors_Response;
+	public function requireActiveResponse(): ConnectorResponse;
 
 
 	/**
@@ -574,7 +642,7 @@ namespace Connectors\Connector;
 use AppUtils\ClassHelper\BaseClassHelperException as BaseClassHelperException;
 use Application_Interfaces_Loggable as Application_Interfaces_Loggable;
 use Application_Interfaces_Simulatable as Application_Interfaces_Simulatable;
-use Connectors_Response as Connectors_Response;
+use Connectors\Response\ConnectorResponse as ConnectorResponse;
 
 /**
  * Base class for connector implementations: offers a number
@@ -619,12 +687,12 @@ interface ConnectorInterface extends Application_Interfaces_Simulatable, Applica
 
 	/**
 	 * Retrieves the response object from the last request.
-	 * @return Connectors_Response|null
+	 * @return ConnectorResponse|null
 	 */
-	public function getActiveResponse(): ?Connectors_Response;
+	public function getActiveResponse(): ?ConnectorResponse;
 
 
-	public function requireActiveResponse(): Connectors_Response;
+	public function requireActiveResponse(): ConnectorResponse;
 
 
 	/**
@@ -674,12 +742,13 @@ interface ConnectorInterface extends Application_Interfaces_Simulatable, Applica
 
 
 ```
-###  Path: `/src/classes/Connectors/Connector/Method/Delete.php`
+###  Path: `/src/classes/Connectors/Connector/Method/BaseDeleteMethod.php`
 
 ```php
-namespace ;
+namespace Connectors\Connector\Method;
 
 use Connectors\Connector\BaseConnectorMethod as BaseConnectorMethod;
+use HTTP_Request2 as HTTP_Request2;
 
 /**
  * Base class for POST API methods.
@@ -687,7 +756,7 @@ use Connectors\Connector\BaseConnectorMethod as BaseConnectorMethod;
  * @package Connectors
  * @author Sebastian Mordziol <s.mordziol@mistralys.eu>
  */
-abstract class Connectors_Connector_Method_Delete extends BaseConnectorMethod
+abstract class BaseDeleteMethod extends BaseConnectorMethod
 {
 	public function getHTTPMethod(): string
 	{
@@ -697,12 +766,13 @@ abstract class Connectors_Connector_Method_Delete extends BaseConnectorMethod
 
 
 ```
-###  Path: `/src/classes/Connectors/Connector/Method/Delete.php`
+###  Path: `/src/classes/Connectors/Connector/Method/BaseDeleteMethod.php`
 
 ```php
-namespace ;
+namespace Connectors\Connector\Method;
 
 use Connectors\Connector\BaseConnectorMethod as BaseConnectorMethod;
+use HTTP_Request2 as HTTP_Request2;
 
 /**
  * Base class for POST API methods.
@@ -710,7 +780,7 @@ use Connectors\Connector\BaseConnectorMethod as BaseConnectorMethod;
  * @package Connectors
  * @author Sebastian Mordziol <s.mordziol@mistralys.eu>
  */
-abstract class Connectors_Connector_Method_Delete extends BaseConnectorMethod
+abstract class BaseDeleteMethod extends BaseConnectorMethod
 {
 	public function getHTTPMethod(): string
 	{
@@ -720,12 +790,13 @@ abstract class Connectors_Connector_Method_Delete extends BaseConnectorMethod
 
 
 ```
-###  Path: `/src/classes/Connectors/Connector/Method/Get.php`
+###  Path: `/src/classes/Connectors/Connector/Method/BaseGetMethod.php`
 
 ```php
-namespace ;
+namespace Connectors\Connector\Method;
 
 use Connectors\Connector\BaseConnectorMethod as BaseConnectorMethod;
+use HTTP_Request2 as HTTP_Request2;
 
 /**
  * Base class for GET API methods.
@@ -733,15 +804,9 @@ use Connectors\Connector\BaseConnectorMethod as BaseConnectorMethod;
  * @package Connectors
  * @author Sebastian Mordziol <s.mordziol@mistralys.eu>
  */
-abstract class Connectors_Connector_Method_Get extends BaseConnectorMethod
+abstract class BaseGetMethod extends BaseConnectorMethod
 {
 	public function getHTTPMethod(): string
-	{
-		/* ... */
-	}
-
-
-	public function getValidResponseCodes()
 	{
 		/* ... */
 	}
@@ -749,12 +814,13 @@ abstract class Connectors_Connector_Method_Get extends BaseConnectorMethod
 
 
 ```
-###  Path: `/src/classes/Connectors/Connector/Method/Get.php`
+###  Path: `/src/classes/Connectors/Connector/Method/BaseGetMethod.php`
 
 ```php
-namespace ;
+namespace Connectors\Connector\Method;
 
 use Connectors\Connector\BaseConnectorMethod as BaseConnectorMethod;
+use HTTP_Request2 as HTTP_Request2;
 
 /**
  * Base class for GET API methods.
@@ -762,36 +828,7 @@ use Connectors\Connector\BaseConnectorMethod as BaseConnectorMethod;
  * @package Connectors
  * @author Sebastian Mordziol <s.mordziol@mistralys.eu>
  */
-abstract class Connectors_Connector_Method_Get extends BaseConnectorMethod
-{
-	public function getHTTPMethod(): string
-	{
-		/* ... */
-	}
-
-
-	public function getValidResponseCodes()
-	{
-		/* ... */
-	}
-}
-
-
-```
-###  Path: `/src/classes/Connectors/Connector/Method/Post.php`
-
-```php
-namespace ;
-
-use Connectors\Connector\BaseConnectorMethod as BaseConnectorMethod;
-
-/**
- * Base class for POST API methods.
- *
- * @package Connectors
- * @author Sebastian Mordziol <s.mordziol@mistralys.eu>
- */
-abstract class Connectors_Connector_Method_Post extends BaseConnectorMethod
+abstract class BaseGetMethod extends BaseConnectorMethod
 {
 	public function getHTTPMethod(): string
 	{
@@ -801,20 +838,21 @@ abstract class Connectors_Connector_Method_Post extends BaseConnectorMethod
 
 
 ```
-###  Path: `/src/classes/Connectors/Connector/Method/Post.php`
+###  Path: `/src/classes/Connectors/Connector/Method/BaseHeadMethod.php`
 
 ```php
-namespace ;
+namespace Connectors\Connector\Method;
 
 use Connectors\Connector\BaseConnectorMethod as BaseConnectorMethod;
+use HTTP_Request2 as HTTP_Request2;
 
 /**
- * Base class for POST API methods.
+ * Base class for HEAD API methods.
  *
  * @package Connectors
  * @author Sebastian Mordziol <s.mordziol@mistralys.eu>
  */
-abstract class Connectors_Connector_Method_Post extends BaseConnectorMethod
+abstract class BaseHeadMethod extends BaseConnectorMethod
 {
 	public function getHTTPMethod(): string
 	{
@@ -824,20 +862,21 @@ abstract class Connectors_Connector_Method_Post extends BaseConnectorMethod
 
 
 ```
-###  Path: `/src/classes/Connectors/Connector/Method/Put.php`
+###  Path: `/src/classes/Connectors/Connector/Method/BaseHeadMethod.php`
 
 ```php
-namespace ;
+namespace Connectors\Connector\Method;
 
 use Connectors\Connector\BaseConnectorMethod as BaseConnectorMethod;
+use HTTP_Request2 as HTTP_Request2;
 
 /**
- * Base class for POST API methods.
+ * Base class for HEAD API methods.
  *
  * @package Connectors
  * @author Sebastian Mordziol <s.mordziol@mistralys.eu>
  */
-abstract class Connectors_Connector_Method_Put extends BaseConnectorMethod
+abstract class BaseHeadMethod extends BaseConnectorMethod
 {
 	public function getHTTPMethod(): string
 	{
@@ -847,12 +886,71 @@ abstract class Connectors_Connector_Method_Put extends BaseConnectorMethod
 
 
 ```
-###  Path: `/src/classes/Connectors/Connector/Method/Put.php`
+###  Path: `/src/classes/Connectors/Connector/Method/BasePatchMethod.php`
 
 ```php
-namespace ;
+namespace Connectors\Connector\Method;
 
 use Connectors\Connector\BaseConnectorMethod as BaseConnectorMethod;
+use Connectors\Request\HTTPMethod as HTTPMethod;
+
+/**
+ * Base class for PATCH API methods.
+ *
+ * Unlike its legacy, unnamespaced siblings ({@see BaseDeleteMethod},
+ * {@see BaseGetMethod}, {@see BasePostMethod} and
+ * {@see BasePutMethod}), this class uses the `Connectors\Connector\Method`
+ * namespace, following the project's convention of namespacing new classes.
+ *
+ * @package Connectors
+ * @author Sebastian Mordziol <s.mordziol@mistralys.eu>
+ */
+abstract class BasePatchMethod extends BaseConnectorMethod
+{
+	public function getHTTPMethod(): string
+	{
+		/* ... */
+	}
+}
+
+
+```
+###  Path: `/src/classes/Connectors/Connector/Method/BasePatchMethod.php`
+
+```php
+namespace Connectors\Connector\Method;
+
+use Connectors\Connector\BaseConnectorMethod as BaseConnectorMethod;
+use Connectors\Request\HTTPMethod as HTTPMethod;
+
+/**
+ * Base class for PATCH API methods.
+ *
+ * Unlike its legacy, unnamespaced siblings ({@see BaseDeleteMethod},
+ * {@see BaseGetMethod}, {@see BasePostMethod} and
+ * {@see BasePutMethod}), this class uses the `Connectors\Connector\Method`
+ * namespace, following the project's convention of namespacing new classes.
+ *
+ * @package Connectors
+ * @author Sebastian Mordziol <s.mordziol@mistralys.eu>
+ */
+abstract class BasePatchMethod extends BaseConnectorMethod
+{
+	public function getHTTPMethod(): string
+	{
+		/* ... */
+	}
+}
+
+
+```
+###  Path: `/src/classes/Connectors/Connector/Method/BasePostMethod.php`
+
+```php
+namespace Connectors\Connector\Method;
+
+use Connectors\Connector\BaseConnectorMethod as BaseConnectorMethod;
+use HTTP_Request2 as HTTP_Request2;
 
 /**
  * Base class for POST API methods.
@@ -860,7 +958,79 @@ use Connectors\Connector\BaseConnectorMethod as BaseConnectorMethod;
  * @package Connectors
  * @author Sebastian Mordziol <s.mordziol@mistralys.eu>
  */
-abstract class Connectors_Connector_Method_Put extends BaseConnectorMethod
+abstract class BasePostMethod extends BaseConnectorMethod
+{
+	public function getHTTPMethod(): string
+	{
+		/* ... */
+	}
+}
+
+
+```
+###  Path: `/src/classes/Connectors/Connector/Method/BasePostMethod.php`
+
+```php
+namespace Connectors\Connector\Method;
+
+use Connectors\Connector\BaseConnectorMethod as BaseConnectorMethod;
+use HTTP_Request2 as HTTP_Request2;
+
+/**
+ * Base class for POST API methods.
+ *
+ * @package Connectors
+ * @author Sebastian Mordziol <s.mordziol@mistralys.eu>
+ */
+abstract class BasePostMethod extends BaseConnectorMethod
+{
+	public function getHTTPMethod(): string
+	{
+		/* ... */
+	}
+}
+
+
+```
+###  Path: `/src/classes/Connectors/Connector/Method/BasePutMethod.php`
+
+```php
+namespace Connectors\Connector\Method;
+
+use Connectors\Connector\BaseConnectorMethod as BaseConnectorMethod;
+use HTTP_Request2 as HTTP_Request2;
+
+/**
+ * Base class for POST API methods.
+ *
+ * @package Connectors
+ * @author Sebastian Mordziol <s.mordziol@mistralys.eu>
+ */
+abstract class BasePutMethod extends BaseConnectorMethod
+{
+	public function getHTTPMethod(): string
+	{
+		/* ... */
+	}
+}
+
+
+```
+###  Path: `/src/classes/Connectors/Connector/Method/BasePutMethod.php`
+
+```php
+namespace Connectors\Connector\Method;
+
+use Connectors\Connector\BaseConnectorMethod as BaseConnectorMethod;
+use HTTP_Request2 as HTTP_Request2;
+
+/**
+ * Base class for POST API methods.
+ *
+ * @package Connectors
+ * @author Sebastian Mordziol <s.mordziol@mistralys.eu>
+ */
+abstract class BasePutMethod extends BaseConnectorMethod
 {
 	public function getHTTPMethod(): string
 	{
@@ -876,7 +1046,7 @@ abstract class Connectors_Connector_Method_Put extends BaseConnectorMethod
 namespace Connectors\Connector\Stub\Method;
 
 use Connectors\Connector\ConnectorException as ConnectorException;
-use Connectors_Connector_Method_Get as Connectors_Connector_Method_Get;
+use Connectors\Connector\Method\BaseGetMethod as BaseGetMethod;
 
 /**
  * Pigeon API method: Retrieves all words available in the
@@ -887,7 +1057,7 @@ use Connectors_Connector_Method_Get as Connectors_Connector_Method_Get;
  * @subpackage Stub
  * @author Sebastian Mordziol <s.mordziol@mistralys.eu>
  */
-class StubFailureMethod extends Connectors_Connector_Method_Get
+class StubFailureMethod extends BaseGetMethod
 {
 	public const ERROR_CONNECTION_DID_NOT_FAIL = 70101;
 	public const ERROR_CONNECTION_FAILED = 70102;
@@ -910,7 +1080,7 @@ class StubFailureMethod extends Connectors_Connector_Method_Get
 namespace Connectors\Connector\Stub\Method;
 
 use Connectors\Connector\ConnectorException as ConnectorException;
-use Connectors_Connector_Method_Get as Connectors_Connector_Method_Get;
+use Connectors\Connector\Method\BaseGetMethod as BaseGetMethod;
 
 /**
  * Pigeon API method: Retrieves all words available in the
@@ -921,7 +1091,7 @@ use Connectors_Connector_Method_Get as Connectors_Connector_Method_Get;
  * @subpackage Stub
  * @author Sebastian Mordziol <s.mordziol@mistralys.eu>
  */
-class StubFailureMethod extends Connectors_Connector_Method_Get
+class StubFailureMethod extends BaseGetMethod
 {
 	public const ERROR_CONNECTION_DID_NOT_FAIL = 70101;
 	public const ERROR_CONNECTION_FAILED = 70102;
@@ -1009,7 +1179,7 @@ class StubConnector extends BaseConnector
 ###  Path: `/src/classes/Connectors/Connectors.php`
 
 ```php
-namespace ;
+namespace Connectors;
 
 use AppUtils\ClassHelper as ClassHelper;
 use AppUtils\ClassHelper\ClassNotExistsException as ClassNotExistsException;
@@ -1017,6 +1187,7 @@ use AppUtils\ClassHelper\ClassNotImplementsException as ClassNotImplementsExcept
 use Connectors\Connector\ConnectorInterface as ConnectorInterface;
 use Connectors\Connector\StubConnector as StubConnector;
 use Mistralys\VariableHasher\VariableHasher as VariableHasher;
+use ReflectionClass as ReflectionClass;
 
 /**
  * External API connectors manager: handles access to
@@ -1036,7 +1207,10 @@ class Connectors
 	 * an exception if the type does not exist.
 	 *
 	 * Connector instances are cached, so multiple calls with the same
-	 * arguments will return the same instance.
+	 * arguments will return the same instance. The cache is keyed on the
+	 * resolved class, so a short ID and the full class name share one
+	 * instance, as do spelling variants of a class name (letter case,
+	 * leading backslash).
 	 *
 	 * @param string|class-string<ConnectorInterface> $typeOrClass Connector type ID or class name.
 	 * @param mixed ...$constructorArguments Optional arguments to pass to the connector's constructor.
@@ -1083,6 +1257,36 @@ class ConnectorsException extends ApplicationException
 
 
 ```
+###  Path: `/src/classes/Connectors/MediaType.php`
+
+```php
+namespace Connectors;
+
+/**
+ * Helper for working with media types as found in `Content-Type` headers.
+ *
+ * @package Connectors
+ * @subpackage Utilities
+ */
+final class MediaType
+{
+	/**
+	 * Reduces a `Content-Type` header value to its essence: the
+	 * lowercase, trimmed `type/subtype` without any parameters.
+	 *
+	 * Example: `Application/JSON; charset=UTF-8` becomes `application/json`.
+	 *
+	 * @param string $contentType The raw header value. May be empty.
+	 * @return string The normalized media type, or an empty string if there is none.
+	 */
+	public static function essence(string $contentType): string
+	{
+		/* ... */
+	}
+}
+
+
+```
 ###  Path: `/src/classes/Connectors/ProxyConfiguration.php`
 
 ```php
@@ -1118,918 +1322,6 @@ class ProxyConfiguration
 	{
 		/* ... */
 	}
-}
-
-
-```
-###  Path: `/src/classes/Connectors/Request.php`
-
-```php
-namespace ;
-
-use AppUtils\ArrayDataCollection as ArrayDataCollection;
-use AppUtils\ConvertHelper as ConvertHelper;
-use AppUtils\ConvertHelper\JSONConverter as JSONConverter;
-use AppUtils\ConvertHelper\JSONConverter\JSONConverterException as JSONConverterException;
-use AppUtils\FileHelper_Exception as FileHelper_Exception;
-use Application\Application as Application;
-use Application\Exception\UnexpectedInstanceException as UnexpectedInstanceException;
-use Connectors\Connector\ConnectorException as ConnectorException;
-use Connectors\Connector\ConnectorInterface as ConnectorInterface;
-use Connectors\Request\RequestSerializer as RequestSerializer;
-
-/**
- * Handles all information for a request to send to a
- * remote API service.
- *
- * @package Connectors
- * @subpackage Request
- * @author Sebastian Mordziol <s.mordziol@mistralys.eu>
- */
-abstract class Connectors_Request implements Application_Interfaces_Loggable
-{
-	use Application_Traits_Loggable;
-
-	public const ERROR_INVALID_AUTH_SCHEME = 339001;
-	public const ERROR_REQUEST_FAILED = 339002;
-	public const ERROR_NO_REQUEST_SENT_YET = 339005;
-	public const ERROR_INVALID_DATA_VALUE = 339006;
-	public const ERROR_INVALID_METHOD = 339008;
-	public const AUTH_SCHEME_BASIC = 'Basic';
-	public const AUTH_SCHEME_DIGEST = 'Digest';
-	public const ADAPTER_CURL = 'curl';
-	public const ADAPTER_SOCKETS = 'socket';
-
-	/** @var array<string,string> */
-	public const ADAPTER_CLASSES = array(
-	        self::ADAPTER_CURL => HTTP_Request2_Adapter_Curl::class,
-	        self::ADAPTER_SOCKETS => HTTP_Request2_Adapter_Socket::class
-	    );
-
-	/**
-	 * @return string
-	 *
-	 * @throws ConnectorException
-	 * @throws JSONConverterException
-	 */
-	public function serialize(): string
-	{
-		/* ... */
-	}
-
-
-	/**
-	 * Restores a request instance from a serialized package
-	 * created with {@see Connectors_Request::serialize()}.
-	 *
-	 * LIMITATIONS: Proxy and authentication data are not
-	 * persisted, so if used, the request object will not be
-	 * directly usable.
-	 *
-	 * @param string $json
-	 * @return Connectors_Request|NULL Can be null if the data is invalid, or obsolete.
-	 *
-	 * @throws Application_Exception
-	 * @throws ConnectorException
-	 * @throws JSONConverterException
-	 * @throws UnexpectedInstanceException
-	 */
-	public static function unserialize(string $json): ?Connectors_Request
-	{
-		/* ... */
-	}
-
-
-	/**
-	 * Unique request ID.
-	 *
-	 * @return string
-	 */
-	public function getID(): string
-	{
-		/* ... */
-	}
-
-
-	/**
-	 * Tells the request to use authentication in the requested URL.
-	 *
-	 * @param string $user
-	 * @param string $password
-	 * @return $this
-	 */
-	public function useAuth(string $user, string $password): self
-	{
-		/* ... */
-	}
-
-
-	/**
-	 * Tells the request to use a proxy server.
-	 *
-	 * @param string $host
-	 * @param string $port
-	 * @param string $user
-	 * @param string $password
-	 * @param string $authScheme
-	 * @return $this
-	 * @throws ConnectorException
-	 */
-	public function useProxy(
-		string $host,
-		string $port,
-		string $user,
-		string $password,
-		string $authScheme = HTTP_Request2::AUTH_DIGEST,
-	): self
-	{
-		/* ... */
-	}
-
-
-	/**
-	 * The base URL as specified as target URL for the request. Can contain
-	 * parameters if they were included.
-	 *
-	 * @return string
-	 */
-	public function getBaseURL(): string
-	{
-		/* ... */
-	}
-
-
-	/**
-	 * Retrieves the full request URL including all GET request parameters.
-	 *
-	 * @return string
-	 * @throws ConnectorException
-	 */
-	public function getRequestURL(): string
-	{
-		/* ... */
-	}
-
-
-	/**
-	 * Gets the request instance (available after sending a request).
-	 * @return HTTP_Request2|NULL
-	 */
-	public function getRequest(): ?HTTP_Request2
-	{
-		/* ... */
-	}
-
-
-	/**
-	 * @return float
-	 * @throws ConnectorException
-	 */
-	public function getTimeTaken(): float
-	{
-		/* ... */
-	}
-
-
-	/**
-	 * Sets the method to use to send the request: either
-	 * POST or GET.
-	 *
-	 * @param string $method
-	 * @return $this
-	 * @throws ConnectorException
-	 */
-	public function setHTTPMethod(string $method): self
-	{
-		/* ... */
-	}
-
-
-	/**
-	 * @return $this
-	 * @throws Application_Exception
-	 */
-	public function makeGET(): self
-	{
-		/* ... */
-	}
-
-
-	/**
-	 * @return $this
-	 * @throws ConnectorException
-	 */
-	public function makePOST(): self
-	{
-		/* ... */
-	}
-
-
-	public function isPOST(): bool
-	{
-		/* ... */
-	}
-
-
-	public function isPUT(): bool
-	{
-		/* ... */
-	}
-
-
-	public function isGET(): bool
-	{
-		/* ... */
-	}
-
-
-	public function isHTTPMethod(string $method): bool
-	{
-		/* ... */
-	}
-
-
-	public function getPayload(): array
-	{
-		/* ... */
-	}
-
-
-	public function getHTTPMethod(): string
-	{
-		/* ... */
-	}
-
-
-	/**
-	 * Sets the timeout for the request in seconds.
-	 * Set to 0 for no limit.
-	 *
-	 * @param int $seconds
-	 * @return $this
-	 */
-	public function setTimeout(int $seconds): self
-	{
-		/* ... */
-	}
-
-
-	/**
-	 * Sets the body of the request to send.
-	 *
-	 * @param string $content
-	 * @return $this
-	 */
-	public function setBody(string $content): self
-	{
-		/* ... */
-	}
-
-
-	/**
-	 * Sets the body of the request from a JSON string or a data array.
-	 * Automatically sets the matching content type.
-	 *
-	 * @param string|array<string|int,mixed>|ArrayDataCollection $json
-	 * @return $this
-	 */
-	public function setBodyJSON(string|array|ArrayDataCollection $json): self
-	{
-		/* ... */
-	}
-
-
-	/**
-	 * @param string $mime
-	 * @return $this
-	 */
-	public function setContentType(string $mime): self
-	{
-		/* ... */
-	}
-
-
-	/**
-	 * Sets the `Authorization` request header.
-	 *
-	 * @param string $scheme The auth scheme to use, e.g. {@see self::AUTH_SCHEME_BASIC} or {@see self::AUTH_SCHEME_DIGEST}.
-	 * @param string $value The value matching the selected auth scheme.
-	 * @return $this
-	 */
-	public function setAuthorization(string $scheme, string $value): self
-	{
-		/* ... */
-	}
-
-
-	/**
-	 * Gives the request the <code>multipart/form-data</code>
-	 * content type for file uploads.
-	 *
-	 * @return $this
-	 */
-	public function makeMultipart(): self
-	{
-		/* ... */
-	}
-
-
-	/**
-	 * @return array<string,string>
-	 */
-	public function getHeaders(): array
-	{
-		/* ... */
-	}
-
-
-	/**
-	 * Retrieves the string that is used to separate mime boundaries.
-	 *
-	 * @return string
-	 */
-	public function getBoundary(): string
-	{
-		/* ... */
-	}
-
-
-	/**
-	 * Sets an HTTP header to send with the request. Overwrites
-	 * existing headers.
-	 *
-	 * @param string $name
-	 * @param string $value
-	 * @return $this
-	 */
-	public function setHeader(string $name, string $value): self
-	{
-		/* ... */
-	}
-
-
-	public function getCache(): Connectors_Request_Cache
-	{
-		/* ... */
-	}
-
-
-	/**
-	 * Requests data from a SPIN API method.
-	 *
-	 * @return Connectors_Response
-	 *
-	 * @throws ConnectorException
-	 * @throws HTTP_Request2_Exception
-	 * @throws HTTP_Request2_LogicException
-	 * @throws FileHelper_Exception
-	 */
-	public function getData(): Connectors_Response
-	{
-		/* ... */
-	}
-
-
-	/**
-	 * @return $this
-	 */
-	public function useCURL(): self
-	{
-		/* ... */
-	}
-
-
-	/**
-	 * @return $this
-	 */
-	public function useSockets(): self
-	{
-		/* ... */
-	}
-
-
-	/**
-	 * @param string $adapter
-	 * @return $this
-	 */
-	public function setAdapter(string $adapter): self
-	{
-		/* ... */
-	}
-
-
-	/**
-	 * Checks whether the specified response code is
-	 * valid for the currently configured HTTP request
-	 * method.
-	 *
-	 * @param int $code
-	 * @return boolean
-	 */
-	public function isValidResponseCode(int $code): bool
-	{
-		/* ... */
-	}
-
-
-	/**
-	 * @param string $method
-	 * @return int[]
-	 *
-	 * @see HTTP_Request2::METHOD_GET
-	 * @see HTTP_Request2::METHOD_DELETE
-	 * @see HTTP_Request2::METHOD_POST
-	 * @see HTTP_Request2::METHOD_PUT
-	 */
-	public function getCodesByMethod(string $method): array
-	{
-		/* ... */
-	}
-
-
-	public function getConnector(): ConnectorInterface
-	{
-		/* ... */
-	}
-
-
-	public function getLogIdentifier(): string
-	{
-		/* ... */
-	}
-
-
-	/**
-	 * @param string $name
-	 * @param mixed $value
-	 * @return $this
-	 * @throws ConnectorException
-	 */
-	public function setPOSTData(string $name, mixed $value): self
-	{
-		/* ... */
-	}
-
-
-	/**
-	 * @param array<int|string,mixed>|ArrayDataCollection $params
-	 * @return $this
-	 * @throws ConnectorException
-	 */
-	public function setPOSTParams(array|ArrayDataCollection $params): self
-	{
-		/* ... */
-	}
-
-
-	/**
-	 * @return array<string,string>
-	 */
-	public function getGetData(): array
-	{
-		/* ... */
-	}
-
-
-	/**
-	 * Retrieves the data to be sent via post, if any.
-	 * @return array<string,string>
-	 */
-	public function getPostData(): array
-	{
-		/* ... */
-	}
-
-
-	/**
-	 * Sets/adds a GET parameter value.
-	 *
-	 * @param string $name
-	 * @param mixed $value
-	 * @return $this
-	 * @throws ConnectorException
-	 */
-	public function setGETData(string $name, mixed $value): self
-	{
-		/* ... */
-	}
-
-
-	public function getBody(): string
-	{
-		/* ... */
-	}
-
-
-	/**
-	 * Enables or disabled the caching of the request for
-	 * the specified duration. If enabled, the request will
-	 * not be sent but the cached data used instead, as long
-	 * as its age does not exceed the duration.
-	 *
-	 * @param bool $enabled
-	 * @param int $durationSeconds
-	 * @return $this
-	 */
-	public function setCacheEnabled(bool $enabled = true, int $durationSeconds = 0): self
-	{
-		/* ... */
-	}
-
-
-	public function getCacheHash(): string
-	{
-		/* ... */
-	}
-
-
-	/**
-	 * @return int Timeout duration in seconds.
-	 */
-	public function getTimeout(): int
-	{
-		/* ... */
-	}
-}
-
-
-```
-###  Path: `/src/classes/Connectors/Response.php`
-
-```php
-namespace ;
-
-use AppUtils\ArrayDataCollection as ArrayDataCollection;
-use AppUtils\ThrowableInfo as ThrowableInfo;
-use Connectors\Connector\ConnectorException as ConnectorException;
-use Connectors\Connector\ConnectorInterface as ConnectorInterface;
-use Connectors\Response\ResponseEndpointError as ResponseEndpointError;
-use Connectors\Response\ResponseError as ResponseError;
-use Connectors\Response\ResponseSerializer as ResponseSerializer;
-
-/**
- * Information on a single response of a connector request.
- * Allows accessing information on the state of the request,
- * including detailed failure information, if any.
- *
- * @package Connectors
- * @subpackage Response
- * @author Sebastian Mordziol <s.mordziol@mistralys.eu>
- */
-class Connectors_Response implements Application_Interfaces_Loggable
-{
-	use Application_Traits_Loggable;
-
-	public const ERROR_INVALID_SERIALIZED_DATA = 80001;
-	public const ERROR_DATA_SET_IS_MISSING = 80002;
-	public const STATE_ERROR = 'error';
-	public const STATE_SUCCESS = 'success';
-	public const JSON_PLACEHOLDER_START = '{RESPONSE}';
-	public const JSON_PLACEHOLDER_END = '{/RESPONSE}';
-	public const KEY_STATE = 'state';
-	public const KEY_DETAILS = 'details';
-	public const KEY_MESSAGE = 'message';
-	public const KEY_DATA = 'data';
-	public const KEY_CODE = 'code';
-	public const KEY_EXCEPTION = 'exception';
-	public const RETURNCODE_JSON_NOT_PARSEABLE = 400001;
-	public const RETURNCODE_UNEXPECTED_FORMAT = 400002;
-	public const RETURNCODE_ERROR_RESPONSE = 400003;
-	public const RETURNCODE_WRONG_STATUSCODE = 400004;
-
-	/**
-	 * If the endpoint sent exception details in the response payload,
-	 * it can be accessed here.
-	 *
-	 * NOTE: This is available even if the response is considered valid,
-	 * and exception details are present.
-	 *
-	 * @return ThrowableInfo|null
-	 * @deprecated Use {@see Connectors_Response::getError()} and {@see ResponseEndpointError::getEndpointError()} instead.
-	 */
-	public function getEndpointException(): ?ThrowableInfo
-	{
-		/* ... */
-	}
-
-
-	public function getResponseState(): string
-	{
-		/* ... */
-	}
-
-
-	/**
-	 * @return ResponseError|null
-	 * @deprecated Use {@see Connectors_Response::getError()} and {@see ResponseEndpointError::getEndpointError()} instead.
-	 */
-	public function getEndpointError(): ?ResponseError
-	{
-		/* ... */
-	}
-
-
-	public function getRequest(): Connectors_Request
-	{
-		/* ... */
-	}
-
-
-	public function getStatusCode(): int
-	{
-		/* ... */
-	}
-
-
-	public function getStatusMessage(): string
-	{
-		/* ... */
-	}
-
-
-	/**
-	 * Retrieves the raw JSON from the remote API request.
-	 * @return string
-	 */
-	public function getRawJSON(): string
-	{
-		/* ... */
-	}
-
-
-	public function getTimeTaken(): float
-	{
-		/* ... */
-	}
-
-
-	public function isError(): bool
-	{
-		/* ... */
-	}
-
-
-	public function isLooseData(): bool
-	{
-		/* ... */
-	}
-
-
-	public function getHeader(string $name): string
-	{
-		/* ... */
-	}
-
-
-	/**
-	 * There are two types of errors:
-	 *
-	 * 1. The response does not match the expectations. This can be an
-	 *    HTTP response code not in the expected list, or the format
-	 *    could not be recognized for example. The error will be an
-	 *    instance of {@see ResponseError}.
-	 *
-	 * 2. The endpoint explicitly returned an error message. The error
-	 *    object will be an instance of {@see ResponseEndpointError},
-	 *    which offers additional error details as provided by the
-	 *    endpoint. This can include exception details.
-	 *
-	 * @return ResponseError|null
-	 */
-	public function getError(): ?ResponseError
-	{
-		/* ... */
-	}
-
-
-	/**
-	 * @return string
-	 * @deprecated Use getError()->getMessage() instead.
-	 */
-	public function getErrorMessage(): string
-	{
-		/* ... */
-	}
-
-
-	/**
-	 * @return int
-	 * @deprecated Use getError()->getCode() instead.
-	 */
-	public function getErrorCode(): int
-	{
-		/* ... */
-	}
-
-
-	/**
-	 * @return string
-	 * @deprecated Use getError()->getDetails() instead.
-	 */
-	public function getErrorDetails(): string
-	{
-		/* ... */
-	}
-
-
-	/**
-	 * @return array<int|string,mixed>
-	 * @deprecated Use getError()->getCode() instead.
-	 */
-	public function getErrorData(): array
-	{
-		/* ... */
-	}
-
-
-	/**
-	 * Retrieves the full URL that has been requested. If any parameters
-	 * were sent via GET or POST, they are included as well. Recommended
-	 * to be used for verification purposes only.
-	 *
-	 * @return string
-	 * @see Connectors_Request::getBaseURL()
-	 */
-	public function getURL(): string
-	{
-		/* ... */
-	}
-
-
-	public function getResult(): HTTP_Request2_Response
-	{
-		/* ... */
-	}
-
-
-	public function getMethod(): string
-	{
-		/* ... */
-	}
-
-
-	/**
-	 * Retrieves the decoded JSON data returned
-	 * by the endpoint, if any.
-	 *
-	 * @return array<int|string,mixed>
-	 */
-	public function getData(): array
-	{
-		/* ... */
-	}
-
-
-	public function requireData(): array
-	{
-		/* ... */
-	}
-
-
-	/**
-	 * Throws an exception for the response error.
-	 *
-	 * @param string $message
-	 * @param int $code
-	 * @throws ConnectorException
-	 */
-	public function throwException(string $message = '', int $code = 0): void
-	{
-		/* ... */
-	}
-
-
-	public function createException(string $message = '', int $code = 0): ConnectorException
-	{
-		/* ... */
-	}
-
-
-	public function getBody(): string
-	{
-		/* ... */
-	}
-
-
-	public function serialize(): string
-	{
-		/* ... */
-	}
-
-
-	public static function unserialize(string $serialized): ?Connectors_Response
-	{
-		/* ... */
-	}
-
-
-	public function getLogIdentifier(): string
-	{
-		/* ... */
-	}
-
-
-	/**
-	 * @param string|int $code
-	 * @return bool
-	 */
-	public function hasErrorCode($code): bool
-	{
-		/* ... */
-	}
-
-
-	/**
-	 * Retrieves all error codes available in the response,
-	 * including exception codes.
-	 *
-	 * @return string[]
-	 */
-	public function getErrorCodes(): array
-	{
-		/* ... */
-	}
-}
-
-
-```
-###  Path: `/src/classes/Connectors/ResponseCode.php`
-
-```php
-namespace ;
-
-/**
- * List of known HTTP status codes.
- *
- * @package Connectors
- * @supackage Response
- * @author Sebastian Mordziol <s.mordziol@mistralys.eu>
- */
-class Connectors_ResponseCode extends BasicEnum
-{
-	public const HTTP_CONTINUE = 100;
-	public const HTTP_SWITCHING_PROTOCOLS = 101;
-	public const HTTP_PROCESSING = 102;
-	public const HTTP_EARLY_HINTS = 103;
-	public const HTTP_OK = 200;
-	public const HTTP_CREATED = 201;
-	public const HTTP_ACCEPTED = 202;
-	public const HTTP_NON_AUTHORITATIVE_INFORMATION = 203;
-	public const HTTP_NO_CONTENT = 204;
-	public const HTTP_RESET_CONTENT = 205;
-	public const HTTP_PARTIAL_CONTENT = 206;
-	public const HTTP_MULTI_STATUS = 207;
-	public const HTTP_ALREADY_REPORTED = 208;
-	public const HTTP_IM_USED = 226;
-	public const HTTP_MULTIPLE_CHOICES = 300;
-	public const HTTP_MOVED_PERMANENTLY = 301;
-	public const HTTP_FOUND = 302;
-	public const HTTP_SEE_OTHER = 303;
-	public const HTTP_NOT_MODIFIED = 304;
-	public const HTTP_USE_PROXY = 305;
-	public const HTTP_RESERVED = 306;
-	public const HTTP_TEMPORARY_REDIRECT = 307;
-	public const HTTP_PERMANENTLY_REDIRECT = 308;
-	public const HTTP_BAD_REQUEST = 400;
-	public const HTTP_UNAUTHORIZED = 401;
-	public const HTTP_PAYMENT_REQUIRED = 402;
-	public const HTTP_FORBIDDEN = 403;
-	public const HTTP_NOT_FOUND = 404;
-	public const HTTP_METHOD_NOT_ALLOWED = 405;
-	public const HTTP_NOT_ACCEPTABLE = 406;
-	public const HTTP_PROXY_AUTHENTICATION_REQUIRED = 407;
-	public const HTTP_REQUEST_TIMEOUT = 408;
-	public const HTTP_CONFLICT = 409;
-	public const HTTP_GONE = 410;
-	public const HTTP_LENGTH_REQUIRED = 411;
-	public const HTTP_PRECONDITION_FAILED = 412;
-	public const HTTP_REQUEST_ENTITY_TOO_LARGE = 413;
-	public const HTTP_REQUEST_URI_TOO_LONG = 414;
-	public const HTTP_UNSUPPORTED_MEDIA_TYPE = 415;
-	public const HTTP_REQUESTED_RANGE_NOT_SATISFIABLE = 416;
-	public const HTTP_EXPECTATION_FAILED = 417;
-	public const HTTP_I_AM_A_TEAPOT = 418;
-	public const HTTP_MISDIRECTED_REQUEST = 421;
-	public const HTTP_UNPROCESSABLE_ENTITY = 422;
-	public const HTTP_LOCKED = 423;
-	public const HTTP_FAILED_DEPENDENCY = 424;
-	public const HTTP_TOO_EARLY = 425;
-	public const HTTP_UPGRADE_REQUIRED = 426;
-	public const HTTP_PRECONDITION_REQUIRED = 428;
-	public const HTTP_TOO_MANY_REQUESTS = 429;
-	public const HTTP_REQUEST_HEADER_FIELDS_TOO_LARGE = 431;
-	public const HTTP_UNAVAILABLE_FOR_LEGAL_REASONS = 451;
-	public const HTTP_INTERNAL_SERVER_ERROR = 500;
-	public const HTTP_NOT_IMPLEMENTED = 501;
-	public const HTTP_BAD_GATEWAY = 502;
-	public const HTTP_SERVICE_UNAVAILABLE = 503;
-	public const HTTP_GATEWAY_TIMEOUT = 504;
-	public const HTTP_VERSION_NOT_SUPPORTED = 505;
-	public const HTTP_VARIANT_ALSO_NEGOTIATES_EXPERIMENTAL = 506;
-	public const HTTP_INSUFFICIENT_STORAGE = 507;
-	public const HTTP_LOOP_DETECTED = 508;
-	public const HTTP_NOT_EXTENDED = 510;
-	public const HTTP_NETWORK_AUTHENTICATION_REQUIRED = 511;
 }
 
 

@@ -7,6 +7,9 @@ _SOURCE: Developer CLI scripts and shared utilities_
     └── include/
         ├── cli-utilities.php
     └── menu.php
+    └── rector/
+        ├── connectors-v7.9-class-map.php
+        ├── connectors-v7.9-rename.php
     └── seed-insert.php
     └── seed-truncate.php
     └── setup-local.php
@@ -21,6 +24,21 @@ _SOURCE: Developer CLI scripts and shared utilities_
 
 ```php
 namespace ;
+
+
+```
+###  Path: `/tools/rector/connectors-v7.9-class-map.php`
+
+```php
+
+```
+###  Path: `/tools/rector/connectors-v7.9-rename.php`
+
+```php
+namespace ;
+
+use Rector\Config\RectorConfig as RectorConfig;
+use Rector\Renaming\Rector\Name\RenameClassRector as RenameClassRector;
 
 
 ```
