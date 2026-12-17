@@ -1358,7 +1358,7 @@
                         "schema": {
                             "type": "string"
                         },
-                        "description": "Free-text search terms, matched against the document name, keywords and description. Terms are AND-combined by default; the AND/OR/NOT operators are supported."
+                        "description": "Searches the following fields: document name, keywords, description. The search text is trimmed; an empty text disables the search. Words are separated by spaces. Words listed one after the other are combined with an implicit AND, so every word must match. Use OR between two words to match either of them, or AND to state the default explicitly. AND binds more tightly than OR: \"a b OR c\" means \"(a AND b) OR c\". Place NOT before a word to exclude records that contain it; it applies to the next word only. Wrap text in double quotes to search for an exact phrase that contains spaces, e.g. \"annual report\". The connectors AND, OR and NOT must be written in upper case; in lower case they are ordinary search words. A connector at the very beginning or end of the search text is ignored. Words shorter than 2 characters are ignored. Matching is a case-insensitive substring match against the searchable fields of a record, so \"port\" also finds \"important\". Results are not ranked by relevance; they are returned in the requested sort order. Results follow the `orderBy` and `orderDir` parameters. The search text may be at most 500 characters long; a longer text is rejected with the validation code 9990801."
                     }
                 ],
                 "responses": {
@@ -1536,6 +1536,9 @@
                             }
                         }
                     }
+                },
+                "x-changelog": {
+                    "1.0": "The `search` parameter is now provided by the criteria search brick: search texts longer than 500 characters are rejected with the validation code 9990801, and the parameter description documents the search syntax."
                 },
                 "x-related-methods": [
                     "GetMediaDocument",
@@ -3055,6 +3058,92 @@
                 }
             }
         },
+        "/api/TestLookupSearchMethod": {
+            "post": {
+                "operationId": "TestLookupSearchMethod",
+                "summary": "Test API method stub for the search brick LookupSearchAPIInterface/LookupSearchAPITrait.",
+                "description": "Test API method stub for the search brick LookupSearchAPIInterface/LookupSearchAPITrait.",
+                "tags": [
+                    "Test application"
+                ],
+                "parameters": [
+                    {
+                        "name": "apiVersion",
+                        "in": "query",
+                        "required": false,
+                        "description": "API version to use. Defaults to the current version when omitted.",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "1.0"
+                            ],
+                            "default": "1.0"
+                        }
+                    },
+                    {
+                        "name": "search",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Searches the following fields: label, alias. The search text is trimmed. If the text is purely numeric and is the ID of an existing record, only that record is returned. Otherwise the text is split into words at spaces, and every word must occur within the same searchable field of a record (a substring match, case-insensitive depending on the database collation). AND, OR, NOT and double quotes have no special meaning: they are searched for as ordinary text. There is no minimum word length. Results are not ranked by relevance. Results are sorted by label. The search text may be at most 500 characters long; a longer text is rejected with the validation code 9990801."
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/components/schemas/APIEnvelope"
+                                        }
+                                    ],
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "term": {
+                                                    "nullable": true
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
+                                "example": {
+                                    "term": null
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Validation error or invalid parameters.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/APIErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/APIErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                },
+                "externalDocs": {
+                    "url": "documentation.php?method=TestLookupSearchMethod"
+                }
+            }
+        },
         "/api/TestMediaDocument": {
             "post": {
                 "operationId": "TestMediaDocument",
@@ -3785,6 +3874,191 @@
                         "errorCode": 183009
                     }
                 ]
+            }
+        },
+        "/api/TestSearchMethod": {
+            "post": {
+                "operationId": "TestSearchMethod",
+                "summary": "Test API method stub for the search brick SearchAPIInterface/SearchAPITrait.",
+                "description": "Test API method stub for the search brick SearchAPIInterface/SearchAPITrait.",
+                "tags": [
+                    "Test application"
+                ],
+                "parameters": [
+                    {
+                        "name": "apiVersion",
+                        "in": "query",
+                        "required": false,
+                        "description": "API version to use. Defaults to the current version when omitted.",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "1.0"
+                            ],
+                            "default": "1.0"
+                        }
+                    },
+                    {
+                        "name": "search",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Searches the following fields: label, alias. The search text is trimmed; an empty text disables the search. Words are separated by spaces. Words listed one after the other are combined with an implicit AND, so every word must match. Use OR between two words to match either of them, or AND to state the default explicitly. AND binds more tightly than OR: \"a b OR c\" means \"(a AND b) OR c\". Place NOT before a word to exclude records that contain it; it applies to the next word only. Wrap text in double quotes to search for an exact phrase that contains spaces, e.g. \"annual report\". The connectors AND, OR and NOT must be written in upper case; in lower case they are ordinary search words. A connector at the very beginning or end of the search text is ignored. Words shorter than 2 characters are ignored. Matching is a case-insensitive substring match against the searchable fields of a record, so \"port\" also finds \"important\". Results are not ranked by relevance; they are returned in the requested sort order. Results are sorted by label. The search text may be at most 500 characters long; a longer text is rejected with the validation code 9990801."
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/components/schemas/APIEnvelope"
+                                        }
+                                    ],
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "term": {
+                                                    "nullable": true
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
+                                "example": {
+                                    "term": null
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Validation error or invalid parameters.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/APIErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/APIErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                },
+                "externalDocs": {
+                    "url": "documentation.php?method=TestSearchMethod"
+                }
+            }
+        },
+        "/api/TestSortableMethod": {
+            "post": {
+                "operationId": "TestSortableMethod",
+                "summary": "Test API method stub for the sort brick SortableAPIInterface/SortableAPITrait.",
+                "description": "Test API method stub for the sort brick SortableAPIInterface/SortableAPITrait.",
+                "tags": [
+                    "Test application"
+                ],
+                "parameters": [
+                    {
+                        "name": "apiVersion",
+                        "in": "query",
+                        "required": false,
+                        "description": "API version to use. Defaults to the current version when omitted.",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "1.0"
+                            ],
+                            "default": "1.0"
+                        }
+                    },
+                    {
+                        "name": "sortBy",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "The field to sort by, with its default direction in brackets: label (asc), modified (desc). Defaults to `label`. An unknown value is rejected with the validation code 9991301."
+                    },
+                    {
+                        "name": "sortDir",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "The sort direction: `asc` or `desc`. Optional; if omitted, the default direction of the chosen `sortBy` option applies. An unknown value is rejected with the validation code 9991302."
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful response.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "allOf": [
+                                        {
+                                            "$ref": "#/components/schemas/APIEnvelope"
+                                        }
+                                    ],
+                                    "properties": {
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "sortBy": {
+                                                    "type": "string"
+                                                },
+                                                "sortDir": {
+                                                    "type": "string"
+                                                }
+                                            }
+                                        }
+                                    }
+                                },
+                                "example": {
+                                    "sortBy": "label",
+                                    "sortDir": "asc"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Validation error or invalid parameters.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/APIErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/APIErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                },
+                "externalDocs": {
+                    "url": "documentation.php?method=TestSortableMethod"
+                }
             }
         },
         "/api/TestStringValidations": {

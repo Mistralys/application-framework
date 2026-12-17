@@ -1,5 +1,27 @@
 # Application Framework Changelog
 
+## v7.11.0 - **WIP; UNRELEASED** - API Search Bricks (Breaking-XS)
+
+**API list methods can now share one documented, length-limited `search` parameter.**
+Two bricks cover the framework's two search implementations: the criteria search and the quick lookup.
+Each documents exactly the syntax that runs. Media search gets a length limit, which can reject
+search texts that were accepted before.
+
+- API: Added the criteria search brick (`SearchAPIInterface`/`SearchAPITrait`).
+- API: Added the lookup search brick (`LookupSearchAPIInterface`/`LookupSearchAPITrait`) with the shared `SearchParamSupport`.
+- API: Added `getSearchSyntaxDescription()` to the filter criteria and lookup item base classes.
+- Filter Criteria: Fixed the phrase handling in the search text.
+- Filter Criteria: The search text now matches `%` and `\` literally, as it already did for `_`.
+- API: Added `applyCountedPagination()` to the pagination brick: count, response keys and limit in one order-safe step.
+- API: Added the sort brick (`SortableAPIInterface`/`SortableAPITrait`) with the `sortBy` and `sortDir` parameters.
+- Filter Criteria: Added `setOrderTieBreaker()` for a deterministic order when paging non-unique sort keys.
+- Media: The media search now rejects search texts longer than 500 characters.
+
+### Breaking Changes
+
+The media search API rejects a search text over 500 characters with a parameter validation error
+instead of running it.
+
 ## v7.10.0 - Connector TLS Verification & Namespace Move (Breaking-L)
 
 **Connectors now verify TLS certificates by default, so requests to servers with invalid certificates fail.**

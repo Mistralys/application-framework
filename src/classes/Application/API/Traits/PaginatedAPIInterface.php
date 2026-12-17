@@ -113,6 +113,28 @@ interface PaginatedAPIInterface extends APIMethodInterface
     public function applyPagination(Application_FilterCriteria $criteria) : self;
 
     /**
+     * Counts the matching items, writes the pagination response keys and
+     * applies the resolved `limit`/`offset` to the criteria, in one
+     * order-safe step: {@see Application_FilterCriteria::countItems()},
+     * then {@see self::addPaginationResponseKeys()}, then
+     * {@see self::applyPagination()}.
+     *
+     * **Ordering rule:** call this after every filter and search has been
+     * applied to the criteria (the count must reflect them) and before the
+     * items are fetched. Select columns added to the criteria afterwards are
+     * fine: the limit is only stored on the criteria and is applied when the
+     * query is built.
+     *
+     * {@see self::applyPagination()} and {@see self::addPaginationResponseKeys()}
+     * remain public for methods that need the steps individually.
+     *
+     * @param ArrayDataCollection $response
+     * @param Application_FilterCriteria $criteria
+     * @return int The total number of matching items, independent of paging.
+     */
+    public function applyCountedPagination(ArrayDataCollection $response, Application_FilterCriteria $criteria) : int;
+
+    /**
      * Writes the `limit`, `offset` and `totalCount` response keys.
      *
      * @param ArrayDataCollection $response

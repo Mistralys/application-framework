@@ -19,6 +19,8 @@ use Application\API\Traits\PaginatedAPIInterface;
 use Application\API\Traits\PaginatedAPITrait;
 use Application\API\Traits\RequestRequestInterface;
 use Application\API\Traits\RequestRequestTrait;
+use Application\API\Traits\SearchAPIInterface;
+use Application\API\Traits\SearchAPITrait;
 use Application\Media\API\MediaDocumentAPIInterface;
 use Application\Media\API\MediaDocumentAPITrait;
 use Application\Media\API\MediaAPIResponseInterface;
@@ -275,6 +277,7 @@ final class MediaAPICompositionTest extends ApplicationTestCase
                     JSONResponseWithExampleInterface::class,
                     APIKeyMethodInterface::class,
                     PaginatedAPIInterface::class,
+                    SearchAPIInterface::class,
                     MediaAPIResponseInterface::class,
                 ),
                 array(
@@ -283,6 +286,7 @@ final class MediaAPICompositionTest extends ApplicationTestCase
                     JSONResponseWithExampleTrait::class,
                     APIKeyMethodTrait::class,
                     PaginatedAPITrait::class,
+                    SearchAPITrait::class,
                 ),
             ),
             array(

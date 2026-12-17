@@ -9,6 +9,7 @@ use Application\API\APIManager;
 use Application\API\APIMethodInterface;
 use Application\API\Traits\PaginatedAPIInterface;
 use Application\Media\Collection\MediaFilterCriteria;
+use AppUtils\ArrayDataCollection;
 use Mistralys\AppFrameworkTests\TestClasses\APITestCase;
 use ReflectionMethod;
 use TestDriver\API\TestPaginatedExampleMethod;
@@ -184,6 +185,160 @@ final class PaginatedAPITraitTest extends APITestCase
         $sql = $reflection->invoke($criteria);
 
         $this->assertSame(' LIMIT 20,5', $sql);
+    }
+
+    // endregion
+
+    // region: applyCountedPagination()
+
+    public function test_applyCountedPaginationCountsKeysAndLimits() : void
+    {
+        $_REQUEST[PaginatedAPIInterface::PARAM_LIMIT] = '5';
+        $_REQUEST[PaginatedAPIInterface::PARAM_OFFSET] = '20';
+
+        $method = $this->createMethod();
+        $this->assertTrue($method->getValidationResults()->isValid());
+
+        $criteria = \Application\AppFactory::createMediaCollection()->getFilterCriteria();
+        $expected = $criteria->countItems();
+
+        $response = ArrayDataCollection::create();
+        $count = $method->applyCountedPagination($response, $criteria);
+
+        $this->assertSame($expected, $count);
+        $this->assertSame(5, $response->getInt(PaginatedAPIInterface::KEY_LIMIT));
+        $this->assertSame(20, $response->getInt(PaginatedAPIInterface::KEY_OFFSET));
+        $this->assertSame($expected, $response->getInt(PaginatedAPIInterface::KEY_TOTAL_COUNT));
+
+        // Fetching items rebuilds the query as a non-count query, so the
+        // stored limit and offset are in effect (buildLimit() is empty
+        // while the last built query was the count query).
+        $criteria->getItems();
+
+        $reflection = new ReflectionMethod($criteria, 'buildLimit');
+        $this->assertSame(' LIMIT 20,5', $reflection->invoke($criteria));
+    }
+
+    /**
+     * The count is taken before the limit is stored, and columns added
+     * after the call do not change the count or the stored limit.
+     */
+    public function test_applyCountedPaginationIsCorrectWithColumnsAddedAfterwards() : void
+    {
+        $_REQUEST[PaginatedAPIInterface::PARAM_LIMIT] = '5';
+
+        $method = $this->createMethod();
+        $this->assertTrue($method->getValidationResults()->isValid());
+
+        $criteria = \Application\AppFactory::createMediaCollection()->getFilterCriteria();
+        $expected = $criteria->countItems();
+
+        $count = $method->applyCountedPagination(ArrayDataCollection::create(), $criteria);
+
+        $criteria->addSelectColumn('1 AS test_extra_column');
+
+        $this->assertSame($expected, $count);
+        $this->assertSame($expected, $criteria->countItems());
+
+        $items = $criteria->getItems();
+
+        $reflection = new ReflectionMethod($criteria, 'buildLimit');
+        $this->assertSame(' LIMIT 0,5', $reflection->invoke($criteria));
+        $this->assertLessThanOrEqual(5, count($items));
+    }
+
+    /**
+     * A filter applied before the call is respected by the count: the
+     * count equals the count of an identically filtered criteria instance.
+     */
+    public function test_applyCountedPaginationRespectsPriorFilter() : void
+    {
+        $_REQUEST[PaginatedAPIInterface::PARAM_LIMIT] = '5';
+
+        $method = $this->createMethod();
+        $this->assertTrue($method->getValidationResults()->isValid());
+
+        $collection = \Application\AppFactory::createMediaCollection();
+
+        $filtered = $collection->getFilterCriteria();
+        $filtered->selectExtension('zz-no-such-extension');
+
+        $response = ArrayDataCollection::create();
+        $count = $method->applyCountedPagination($response, $filtered);
+
+        $reference = $collection->getFilterCriteria();
+        $reference->selectExtension('zz-no-such-extension');
+
+        $this->assertSame($reference->countItems(), $count);
+        $this->assertSame($count, $response->getInt(PaginatedAPIInterface::KEY_TOTAL_COUNT));
+    }
+
+    public function test_applyCountedPaginationWithZeroResults() : void
+    {
+        $_REQUEST[PaginatedAPIInterface::PARAM_LIMIT] = '5';
+
+        $method = $this->createMethod();
+        $this->assertTrue($method->getValidationResults()->isValid());
+
+        $criteria = \Application\AppFactory::createMediaCollection()->getFilterCriteria();
+        $criteria->selectExtension('zz-no-such-extension');
+
+        $response = ArrayDataCollection::create();
+        $count = $method->applyCountedPagination($response, $criteria);
+
+        $this->assertSame(0, $count);
+        $this->assertSame(0, $response->getInt(PaginatedAPIInterface::KEY_TOTAL_COUNT));
+        $this->assertSame(array(), $criteria->getItems());
+    }
+
+    public function test_applyCountedPaginationWithOffsetBeyondTotalCount() : void
+    {
+        $_REQUEST[PaginatedAPIInterface::PARAM_LIMIT] = '5';
+        $_REQUEST[PaginatedAPIInterface::PARAM_OFFSET] = '1000000';
+
+        $method = $this->createMethod();
+        $this->assertTrue($method->getValidationResults()->isValid());
+
+        $criteria = \Application\AppFactory::createMediaCollection()->getFilterCriteria();
+        $expected = $criteria->countItems();
+
+        $response = ArrayDataCollection::create();
+        $count = $method->applyCountedPagination($response, $criteria);
+
+        $this->assertSame($expected, $count);
+        $this->assertSame($expected, $response->getInt(PaginatedAPIInterface::KEY_TOTAL_COUNT));
+        $this->assertSame(1000000, $response->getInt(PaginatedAPIInterface::KEY_OFFSET));
+        $this->assertSame(array(), $criteria->getItems());
+    }
+
+    /**
+     * Regression guard for the count/list state coupling: a count query
+     * renders no limit, and the next list query renders the stored limit
+     * again. Asserts on the rendered SQL of each executed query. This pins
+     * the current behaviour; `buildLimit()` is only reachable through
+     * `buildQuery()`, which sets the count flag immediately before.
+     */
+    public function test_countAfterListRendersNoLimitAndNextListRendersItAgain() : void
+    {
+        $_REQUEST[PaginatedAPIInterface::PARAM_LIMIT] = '5';
+        $_REQUEST[PaginatedAPIInterface::PARAM_OFFSET] = '20';
+
+        $method = $this->createMethod();
+        $this->assertTrue($method->getValidationResults()->isValid());
+
+        $criteria = \Application\AppFactory::createMediaCollection()->getFilterCriteria();
+        $method->applyPagination($criteria);
+
+        $criteria->getItems();
+        $criteria->countItems();
+        $criteria->getItems();
+
+        $queries = $criteria->getQueries();
+
+        $this->assertCount(3, $queries);
+        $this->assertStringContainsString('LIMIT 20,5', $queries[0]);
+        $this->assertStringNotContainsString('LIMIT', $queries[1]);
+        $this->assertStringContainsString('LIMIT 20,5', $queries[2]);
     }
 
     // endregion

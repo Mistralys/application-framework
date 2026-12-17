@@ -23,6 +23,8 @@ use Application\API\Traits\PaginatedAPIInterface;
 use Application\API\Traits\PaginatedAPITrait;
 use Application\API\Traits\RequestRequestInterface;
 use Application\API\Traits\RequestRequestTrait;
+use Application\API\Traits\SearchAPIInterface;
+use Application\API\Traits\SearchAPITrait;
 use Application\API\Utilities\KeyDescription;
 use Application\AppFactory;
 use Application\Interfaces\FilterCriteriaInterface;
@@ -42,7 +44,7 @@ use Override;
  *
  * Composition (per the plan's Approach §4 table): `RequestRequest`,
  * `JSONResponse`, `JSONResponseWithExample`, `APIKeyMethod` pieces, plus the
- * framework `Paginated` piece. `search`/`mediaTypes`/`extensions`/`orderBy`/
+ * framework `Paginated` and criteria `Search` pieces. `mediaTypes`/`extensions`/`orderBy`/
  * `orderDir` are method-local parameters, not pieces, since there is no
  * second consumer yet.
  *
@@ -59,6 +61,7 @@ class GetMediaDocumentsAPI
     JSONResponseWithExampleInterface,
     APIKeyMethodInterface,
     PaginatedAPIInterface,
+    SearchAPIInterface,
     MediaAPIResponseInterface
 {
     use RequestRequestTrait;
@@ -66,13 +69,13 @@ class GetMediaDocumentsAPI
     use JSONResponseWithExampleTrait;
     use APIKeyMethodTrait;
     use PaginatedAPITrait;
+    use SearchAPITrait;
 
     public const string METHOD_NAME = 'GetMediaDocuments';
     public const string VERSION_1 = '1.0';
     public const string CURRENT_VERSION = self::VERSION_1;
     public const array VERSIONS = array(self::VERSION_1);
 
-    public const string PARAM_SEARCH = 'search';
     public const string PARAM_MEDIA_TYPES = 'mediaTypes';
     public const string PARAM_EXTENSIONS = 'extensions';
     public const string PARAM_ORDER_BY = 'orderBy';
@@ -126,7 +129,6 @@ class GetMediaDocumentsAPI
 
     // region: B - Setup
 
-    private ?StringParameter $searchParam = null;
     private ?StringListParameter $mediaTypesParam = null;
     private ?StringListParameter $extensionsParam = null;
     private ?StringParameter $orderByParam = null;
@@ -136,13 +138,9 @@ class GetMediaDocumentsAPI
     {
         $this->registerPaginationParams(self::DEFAULT_LIMIT, self::MAX_LIMIT);
 
-        $this->searchParam = $this->manageParams()
-            ->addParam(self::PARAM_SEARCH, 'Search')
-            ->string();
-
-        $this->searchParam->setDescription(
-            'Free-text search terms, matched against the document name, keywords and description. '.
-            'Terms are AND-combined by default; the AND/OR/NOT operators are supported.'
+        $this->registerSearchParam(
+            array('document name', 'keywords', 'description'),
+            'Results follow the `orderBy` and `orderDir` parameters.'
         );
 
         $this->mediaTypesParam = $this->manageParams()
@@ -249,11 +247,7 @@ class GetMediaDocumentsAPI
 
     private function applyFilters(MediaFilterCriteria $criteria) : void
     {
-        $search = $this->searchParam?->getValue();
-
-        if($search !== null && $search !== '') {
-            $criteria->setSearch($search);
-        }
+        $this->applySearch($criteria);
 
         $mediaTypes = $this->mediaTypesParam?->getValue();
 
@@ -310,7 +304,11 @@ MARKDOWN;
 
     public function getChangelog() : array
     {
-        return array();
+        return array(
+            self::VERSION_1 => 'The `search` parameter is now provided by the criteria search brick: '.
+                'search texts longer than 500 characters are rejected with the validation code '.
+                SearchAPIInterface::VALIDATION_SEARCH_TOO_LONG.', and the parameter description documents the search syntax.'
+        );
     }
 
     #[Override]

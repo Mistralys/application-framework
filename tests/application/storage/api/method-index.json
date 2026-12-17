@@ -151,6 +151,12 @@
             "requiredRight": null,
             "groupID": "testDriver"
         },
+        "TestLookupSearchMethod": {
+            "methodName": "TestLookupSearchMethod",
+            "className": "TestDriver\\API\\TestLookupSearchMethod",
+            "requiredRight": null,
+            "groupID": "testDriver"
+        },
         "TestMediaDocument": {
             "methodName": "TestMediaDocument",
             "className": "TestDriver\\API\\TestMediaDocumentMethod",
@@ -190,6 +196,18 @@
         "TestRemovedParam": {
             "methodName": "TestRemovedParam",
             "className": "TestDriver\\API\\TestRemovedParamMethod",
+            "requiredRight": null,
+            "groupID": "testDriver"
+        },
+        "TestSearchMethod": {
+            "methodName": "TestSearchMethod",
+            "className": "TestDriver\\API\\TestSearchMethod",
+            "requiredRight": null,
+            "groupID": "testDriver"
+        },
+        "TestSortableMethod": {
+            "methodName": "TestSortableMethod",
+            "className": "TestDriver\\API\\TestSortableMethod",
             "requiredRight": null,
             "groupID": "testDriver"
         },

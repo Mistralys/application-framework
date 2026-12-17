@@ -265,6 +265,33 @@ abstract class Application_FilterCriteria
         );
     }
 
+    /**
+     * Describes the search syntax understood by {@see self::getSearchTerms()}
+     * and, for database-backed criteria, by `buildSearchTokens()`, in plain
+     * text suitable for API documentation and agent consumption.
+     *
+     * The text must be kept in step with the code that implements the syntax.
+     *
+     * @return string
+     */
+    public static function getSearchSyntaxDescription() : string
+    {
+        return
+            'The search text is trimmed; an empty text disables the search. '.
+            'Words are separated by spaces. Words listed one after the other are combined with an implicit AND, '.
+            'so every word must match. '.
+            'Use OR between two words to match either of them, or AND to state the default explicitly. '.
+            'AND binds more tightly than OR: "a b OR c" means "(a AND b) OR c". '.
+            'Place NOT before a word to exclude records that contain it; it applies to the next word only. '.
+            'Wrap text in double quotes to search for an exact phrase that contains spaces, e.g. "annual report". '.
+            'The connectors AND, OR and NOT must be written in upper case; in lower case they are ordinary search words. '.
+            'A connector at the very beginning or end of the search text is ignored. '.
+            'Words shorter than 2 characters are ignored. '.
+            'Matching is a case-insensitive substring match against the searchable fields of a record, '.
+            'so "port" also finds "important". '.
+            'Results are not ranked by relevance; they are returned in the requested sort order.';
+    }
+
     public function getSearchTerms() : array
     {
         if (empty($this->search)) {
@@ -280,8 +307,8 @@ abstract class Application_FilterCriteria
         preg_match_all('/"([^"]+)"/', $search, $tokens, PREG_PATTERN_ORDER);
         for ($i = 0, $iMax = count($tokens[0]); $i < $iMax; $i++) {
             $replace = '_LIT'.$i.'_';
-            $search = str_replace($tokens[$i][0], $replace, $search);
-            $literals[$replace] = $tokens[($i+1)][0];
+            $search = str_replace($tokens[0][$i], $replace, $search);
+            $literals[$replace] = $tokens[1][$i];
         }
         
         $minLength = 2;

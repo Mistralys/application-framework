@@ -66,7 +66,7 @@ documents:
     outputPath: 'modules/api/architecture-base-method.md'
     sources:
       - type: file
-        description: "BaseAPIMethod lifecycle, JSONResponseInterface/Trait, JSONRequestInterface/Trait, DryRunAPIInterface/Trait, JSONResponseWithExampleInterface/Trait, RequestRequestInterface/Trait"
+        description: "BaseAPIMethod lifecycle, JSONResponseInterface/Trait, JSONRequestInterface/Trait, DryRunAPIInterface/Trait, JSONResponseWithExampleInterface/Trait, RequestRequestInterface/Trait, SearchAPIInterface/Trait, LookupSearchAPIInterface/Trait, Search/SearchParamSupport"
         sourcePaths:
           - ./BaseMethods
           - ./Traits

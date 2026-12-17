@@ -77,7 +77,9 @@ only when `includeContent=true`. An unknown `mediaID` is rejected with
 
 ### `GetMediaDocuments`
 
-Query parameters: `search`, `mediaTypes`, `extensions`, `orderBy`
+Query parameters: `search` (at most 500 characters, longer text is rejected with
+`9990801`; syntax as documented by the criteria search brick, see
+`Application_FilterCriteria::getSearchSyntaxDescription()`), `mediaTypes`, `extensions`, `orderBy`
 (`dateAdded`|`name`|`fileSize`, default `dateAdded`), `orderDir` (`asc`|`desc`,
 default `desc`), `limit` (default 50, max 200), `offset`. Without parameters,
 returns the 50 most recently added documents — never the whole table, since

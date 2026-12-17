@@ -8,6 +8,7 @@ use Application\API\APIManager;
 use Application\API\APIMethodInterface;
 use Application\API\Clients\Keys\APIKeyRecord;
 use Application\API\Traits\PaginatedAPIInterface;
+use Application\API\Traits\SearchAPIInterface;
 use Application\Application;
 use Application\Media\API\MediaAPIResponseInterface;
 use Application\Media\API\Methods\GetMediaDocumentsAPI;
@@ -159,7 +160,7 @@ final class GetMediaDocumentsAPITest extends MediaTestCase
         $this->createPNGRecord('Unique-Needle-Name-Alpha');
         $this->createPNGRecord('Something-Else');
 
-        $_REQUEST[GetMediaDocumentsAPI::PARAM_SEARCH] = 'Unique-Needle-Name-Alpha';
+        $_REQUEST[SearchAPIInterface::PARAM_SEARCH] = 'Unique-Needle-Name-Alpha';
 
         $data = $this->assertSuccessfulResponse($this->createMethod($this->createKey()))->getData();
         $docs = $data[MediaAPIResponseInterface::KEY_MEDIA_DOCUMENTS];
@@ -173,7 +174,7 @@ final class GetMediaDocumentsAPITest extends MediaTestCase
         $this->createPNGRecord('Plain Name One', '', 'uniquekeywordxyz');
         $this->createPNGRecord('Plain Name Two');
 
-        $_REQUEST[GetMediaDocumentsAPI::PARAM_SEARCH] = 'uniquekeywordxyz';
+        $_REQUEST[SearchAPIInterface::PARAM_SEARCH] = 'uniquekeywordxyz';
 
         $data = $this->assertSuccessfulResponse($this->createMethod($this->createKey()))->getData();
         $docs = $data[MediaAPIResponseInterface::KEY_MEDIA_DOCUMENTS];
@@ -187,13 +188,38 @@ final class GetMediaDocumentsAPITest extends MediaTestCase
         $this->createPNGRecord('Desc Name One', 'uniquedescriptionxyz');
         $this->createPNGRecord('Desc Name Two');
 
-        $_REQUEST[GetMediaDocumentsAPI::PARAM_SEARCH] = 'uniquedescriptionxyz';
+        $_REQUEST[SearchAPIInterface::PARAM_SEARCH] = 'uniquedescriptionxyz';
 
         $data = $this->assertSuccessfulResponse($this->createMethod($this->createKey()))->getData();
         $docs = $data[MediaAPIResponseInterface::KEY_MEDIA_DOCUMENTS];
 
         $this->assertCount(1, $docs);
         $this->assertSame('Desc Name One', $docs[0][MediaAPIResponseInterface::KEY_NAME]);
+    }
+
+    public function test_searchOverMaxLengthIsRejected() : void
+    {
+        $_REQUEST[SearchAPIInterface::PARAM_SEARCH] = str_repeat('a', SearchAPIInterface::DEFAULT_MAX_SEARCH_LENGTH + 1);
+
+        $method = $this->createMethod($this->createKey());
+        $method->processReturn();
+
+        $codes = array();
+
+        foreach($method->getValidationResults()->getResults() as $result) {
+            if($result->isError()) {
+                $codes[] = $result->getCode();
+            }
+        }
+
+        $this->assertContains(SearchAPIInterface::VALIDATION_SEARCH_TOO_LONG, $codes);
+    }
+
+    public function test_searchAtMaxLengthIsAccepted() : void
+    {
+        $_REQUEST[SearchAPIInterface::PARAM_SEARCH] = str_repeat('a', SearchAPIInterface::DEFAULT_MAX_SEARCH_LENGTH);
+
+        $this->assertSuccessfulResponse($this->createMethod($this->createKey()));
     }
 
     // endregion
@@ -205,7 +231,7 @@ final class GetMediaDocumentsAPITest extends MediaTestCase
         $this->createPNGRecord('Filter-Type-Image');
         $this->createPDFRecord('Filter-Type-PDF');
 
-        $_REQUEST[GetMediaDocumentsAPI::PARAM_SEARCH] = 'Filter-Type';
+        $_REQUEST[SearchAPIInterface::PARAM_SEARCH] = 'Filter-Type';
         $_REQUEST[GetMediaDocumentsAPI::PARAM_MEDIA_TYPES] = 'Image';
 
         $data = $this->assertSuccessfulResponse($this->createMethod($this->createKey()))->getData();
@@ -220,7 +246,7 @@ final class GetMediaDocumentsAPITest extends MediaTestCase
         $this->createPNGRecord('Filter-Ext-PNG');
         $this->createJPGRecord('Filter-Ext-JPG');
 
-        $_REQUEST[GetMediaDocumentsAPI::PARAM_SEARCH] = 'Filter-Ext';
+        $_REQUEST[SearchAPIInterface::PARAM_SEARCH] = 'Filter-Ext';
         $_REQUEST[GetMediaDocumentsAPI::PARAM_EXTENSIONS] = 'png';
 
         $data = $this->assertSuccessfulResponse($this->createMethod($this->createKey()))->getData();
@@ -248,7 +274,7 @@ final class GetMediaDocumentsAPITest extends MediaTestCase
         $this->createPNGRecord('Order-Zebra');
         $this->createPNGRecord('Order-Alpha');
 
-        $_REQUEST[GetMediaDocumentsAPI::PARAM_SEARCH] = 'Order-';
+        $_REQUEST[SearchAPIInterface::PARAM_SEARCH] = 'Order-';
         $_REQUEST[GetMediaDocumentsAPI::PARAM_ORDER_BY] = GetMediaDocumentsAPI::ORDER_BY_NAME;
         $_REQUEST[GetMediaDocumentsAPI::PARAM_ORDER_DIR] = GetMediaDocumentsAPI::ORDER_DIR_ASC;
 
@@ -332,7 +358,7 @@ final class GetMediaDocumentsAPITest extends MediaTestCase
 
         for($offset = 0; $offset < 5; $offset++) {
             $_REQUEST = array();
-            $_REQUEST[GetMediaDocumentsAPI::PARAM_SEARCH] = 'Tie-API-Doc-';
+            $_REQUEST[SearchAPIInterface::PARAM_SEARCH] = 'Tie-API-Doc-';
             $_REQUEST[PaginatedAPIInterface::PARAM_LIMIT] = '1';
             $_REQUEST[PaginatedAPIInterface::PARAM_OFFSET] = (string)$offset;
             $_REQUEST[GetMediaDocumentsAPI::PARAM_ORDER_BY] = GetMediaDocumentsAPI::ORDER_BY_DATE_ADDED;

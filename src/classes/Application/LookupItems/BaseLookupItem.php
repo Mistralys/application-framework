@@ -130,6 +130,8 @@ abstract class BaseLookupItem
 
         foreach($terms as $name)
         {
+            $name = trim((string)$name);
+
             if(is_numeric($name) && $this->idExists((int)$name))
             {
                 $ids[] = (int)$name;
@@ -230,6 +232,27 @@ abstract class BaseLookupItem
             $query,
             $split['variables']
         );
+    }
+
+    /**
+     * Describes the search syntax of {@see self::findMatchingIDs()} in plain
+     * text suitable for API documentation and agent consumption.
+     *
+     * The text must be kept in step with {@see self::findMatchingIDs()}
+     * and {@see self::splitSearchTerm()}.
+     *
+     * @return string
+     */
+    public static function getSearchSyntaxDescription() : string
+    {
+        return
+            'The search text is trimmed. '.
+            'If the text is purely numeric and is the ID of an existing record, only that record is returned. '.
+            'Otherwise the text is split into words at spaces, and every word must occur within the same searchable field '.
+            'of a record (a substring match, case-insensitive depending on the database collation). '.
+            'AND, OR, NOT and double quotes have no special meaning: they are searched for as ordinary text. '.
+            'There is no minimum word length. '.
+            'Results are not ranked by relevance.';
     }
 
     /**

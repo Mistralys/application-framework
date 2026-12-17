@@ -60,6 +60,11 @@ abstract class Application_FilterCriteria_Database extends Application_FilterCri
 
     protected ?string $selectAlias = null;
 
+    /**
+     * @var string|null Secondary order field, see {@see self::setOrderTieBreaker()}.
+     */
+    protected ?string $orderTieBreaker = null;
+
     protected ?DBHelper_StatementBuilder_ValuesContainer $statementValues = null;
 
     /**
@@ -1125,9 +1130,9 @@ abstract class Application_FilterCriteria_Database extends Application_FilterCri
         {
             $term = $searchTerms[$i];
 
-            // escape the underscore characters, which have special
-            // meaning in SQL and will not give the expected results
-            $term = str_replace('_', '\_', $term);
+            // Escape the LIKE wildcards (percent and underscore) and the
+            // escape character itself, so that they match literally.
+            $term = addcslashes($term, '\\%_');
 
             if($term === 'NOT' || $term === t('NOT')) {
                 $like = false;
@@ -1210,12 +1215,44 @@ abstract class Application_FilterCriteria_Database extends Application_FilterCri
     protected function buildOrderby() : string
     {
         // no ordering in count queries
-        if ($this->isCount || !isset($this->orderField)) {
+        if ($this->isCount) {
             return '';
         }
 
-        $field = (string)$this->orderField;
+        $parts = array();
 
+        $primary = isset($this->orderField) ? $this->renderOrderField((string)$this->orderField) : '';
+
+        if($primary !== '') {
+            $parts[] = $primary." ".$this->orderDir;
+        }
+
+        $tieBreaker = isset($this->orderTieBreaker) ? $this->renderOrderField($this->orderTieBreaker) : '';
+
+        if($tieBreaker !== '') {
+            $parts[] = $tieBreaker." ".FilterCriteriaInterface::ORDER_DIR_ASCENDING;
+        }
+
+        if(empty($parts)) {
+            return '';
+        }
+
+        return
+            PHP_EOL .
+            'ORDER BY' . PHP_EOL .
+            "     ".implode(', ', $parts);
+    }
+
+    /**
+     * Renders an order field for the `ORDER BY` clause: quoted and
+     * prefixed with the select alias, unless it already specifies a
+     * table or alias (see {@see self::canAddTableAlias()}).
+     *
+     * @param string $field
+     * @return string Empty string if the field name is empty.
+     */
+    private function renderOrderField(string $field) : string
+    {
         if($field === '') {
             return '';
         }
@@ -1223,7 +1260,7 @@ abstract class Application_FilterCriteria_Database extends Application_FilterCri
         // leave the name be if it has a dot (meaning it has a table or alias specified)
         if($this->canAddTableAlias($field))
         {
-            $field = $this->quoteColumnName($this->orderField);
+            $field = $this->quoteColumnName($field);
 
             // add the table alias if it is present
             if(isset($this->selectAlias) && $field[0] !== '\\') {
@@ -1231,12 +1268,7 @@ abstract class Application_FilterCriteria_Database extends Application_FilterCri
             }
         }
 
-        $field = str_replace('\\', '', $field);
-
-        return
-            PHP_EOL .
-            'ORDER BY' . PHP_EOL .
-            "     ".$field." ".$this->orderDir;
+        return str_replace('\\', '', $field);
     }
 
     protected function buildLimit() : string
@@ -1355,6 +1387,32 @@ abstract class Application_FilterCriteria_Database extends Application_FilterCri
     public function statement(string $template) : DBHelper_StatementBuilder
     {
         return $this->createStatementValues()->statement($template);
+    }
+
+    /**
+     * Sets a secondary order field that makes the result order
+     * deterministic when the primary order field is not unique.
+     * Without it, rows with equal primary values may come back in any
+     * order, so paging with `LIMIT`/offset can repeat or skip rows.
+     *
+     * It is rendered ascending after the primary order (`ORDER BY
+     * primary DIR, tieBreaker ASC`), or alone if no primary order is
+     * set, using the same quoting and table alias rules as the primary
+     * field. Count queries carry no `ORDER BY` at all.
+     *
+     * NOTE: In a grouping query, the tie-breaker must be a column that
+     * `ONLY_FULL_GROUP_BY` accepts, normally the primary key of the
+     * grouped table. The criteria does not check this: that is the
+     * caller's duty.
+     *
+     * @param string|DBHelper_StatementBuilder $field
+     * @return $this
+     */
+    public function setOrderTieBreaker(string|DBHelper_StatementBuilder $field) : self
+    {
+        $this->orderTieBreaker = (string)$field;
+
+        return $this;
     }
 
     /**

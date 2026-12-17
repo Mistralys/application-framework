@@ -2,7 +2,7 @@
  * Clientside reference for CSS class name constants.
  * Auto-generated from {@see \UI\CSSClasses} - do not edit manually.
  *
- * @generated 2026-11-23 11:24:58
+ * @generated 2026-12-17 16:15:12
  * @see src/classes/UI/CSSClasses.php
  */
 class CSSClasses {

@@ -321,6 +321,15 @@ should silently compose other traits on behalf of its consumers.
 > pre-existing interface omission. The framework's own first composable
 > domain pieces (`Media/API`) are documented here under the same rule.
 
+### List-Method Search
+
+**List-method search goes through the brick, never by hand.** A list method that
+offers a `search` parameter uses `SearchAPIInterface`/`SearchAPITrait` (criteria
+search) or `LookupSearchAPIInterface`/`LookupSearchAPITrait` (quick lookup), and
+declares at most one of them. Hand-rolled `search` parameters copy the syntax
+text and length limit and let documentation drift from behavior. See the API
+module README for details.
+
 ### JSON Request Bodies
 
 - **Read a `JSONRequestInterface` method's parameters through the registered parameter system, never by hand from `getRequestData()`.** Every registered, non-header, non-reserved parameter already resolves from the parsed JSON body (falling back to the query string/`$_REQUEST` for a key the body does not carry) via the injected `ParamValueSourceInterface` (`JSONBodyValueSource`, `src/classes/Application/API/Parameters/ValueSource/`). Reading `getRequestData()` directly in a method body bypasses required-checks, type validation and the OpenAPI documentation the parameter system already provides for free.
@@ -359,6 +368,17 @@ guaranteed to report the same page it queried — there is nothing further to ke
 by hand. An out-of-range `$exampleLimit` (outside `1`–`$maxLimit`) throws `APIException`
 code `183703` from `registerPaginationParams()` itself, before any pagination state is
 mutated.
+
+### Counted Pagination
+
+Use `PaginatedAPITrait::applyCountedPagination($response, $criteria)` as the one step
+for count, keys and paginate: it counts the criteria, writes `limit`, `offset` and
+`totalCount` to the response, applies the limit and offset to the criteria, and returns
+the total count. Call it **after** every filter and search has been applied to the
+criteria, because the count is taken at that moment and a later filter would not be
+reflected in `totalCount`. `applyPagination()` and `addPaginationResponseKeys()` stay
+public for special flows that cannot use the combined step (for example a total count
+computed from a different source).
 
 ### Structural Consistency Across Sibling Methods
 

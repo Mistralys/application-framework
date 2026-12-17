@@ -41,13 +41,75 @@ discovers, indexes, and exposes through a single dispatcher entry point.
     `limit`/`offset`, which `IntegerParameter` treats as a warning and silently
     resolves to the configured default. `applyPagination()` applies the resolved
     values to an `Application_FilterCriteria` through its public `setLimit()`
-    signature only. `registerPaginationParams()` takes an optional third
+    signature only. `applyCountedPagination($response, $criteria)` collapses the
+    count, response keys and limit into one order-safe step and returns the count;
+    call it after all filters and search are applied and before items are fetched
+    (columns added afterwards are fine). `registerPaginationParams()` takes an optional third
     `$exampleLimit` parameter (out-of-range throws `ERROR_INVALID_EXAMPLE_LIMIT`,
     183703, before any pagination state is mutated): while a
     `JSONResponseWithExampleInterface` example response is being built,
     `getPaginationLimit()` resolves to `$exampleLimit` (or `$defaultLimit` if none
     was registered) and `getPaginationOffset()` always resolves to `0`, so an
     example response can no longer disagree with the page it queried.
+  - `SearchAPIInterface` / `SearchAPITrait` — the **criteria search** brick: a
+    `search` parameter backed by `Application_FilterCriteria::setSearch()`.
+    `registerSearchParam($fields, $sortOrderDescription, $maxLength)` returns the
+    registered parameter, `getSearchTerm()` returns the trimmed term and
+    `applySearch($criteria)` applies it only when one is set. The documented syntax
+    is `Application_FilterCriteria::getSearchSyntaxDescription()`.
+  - `LookupSearchAPIInterface` / `LookupSearchAPITrait` — the **lookup search**
+    brick: a `search` parameter backed by `BaseLookupItem::findMatchingIDs()`.
+    `registerLookupSearchParam(...)` and `getSearchTerm()` work as above;
+    `applyLookupSearch($lookup)` returns the matching IDs, or an empty array
+    without a term (the lookup item is not even called). The documented syntax is
+    `BaseLookupItem::getSearchSyntaxDescription()`.
+  - **Search bricks, in detail.**
+    - *Which one:* use the criteria brick for list methods that page a filter
+      criteria. Use the lookup brick only for a separate quick-lookup method,
+      never as a hidden second route inside a criteria-search method. A method
+      declares **at most one** of the two bricks, so the documented syntax is
+      always the syntax that runs; a method with the lookup brick has no
+      `applySearch()` at all.
+    - *Syntax text:* it lives only in the two syntax description methods named
+      above; neither trait carries syntax prose of its own.
+    - *Shared support:* both bricks build the parameter through the static
+      `Search\SearchParamSupport` class (no API trait composes another). It
+      holds `PARAM_SEARCH`, `DEFAULT_MAX_SEARCH_LENGTH` (500) and the single
+      code `VALIDATION_SEARCH_TOO_LONG` (9990801), which both interfaces alias.
+      A text longer than the limit is rejected with that code.
+    - *Sort order:* the consumer supplies the sentence describing its result
+      order (an empty sentence throws), placed after the syntax text; a brick
+      cannot know a method's order. Notes are appended to the *returned*
+      parameter's description, never by replacing it.
+    - *Tenant scoping:* the caller scopes the lookup item (tenant, status) before
+      calling `applyLookupSearch()`. That method takes no limit, deliberately: the
+      caller limits the lookup item where needed. A lookup method's `totalCount`
+      comes from the filter producing its pages, not from the lookup.
+    - *Whitespace:* a whitespace-only value passes a required check, but resolves
+      to no term. Example responses never resolve a term.
+  - `SortableAPIInterface` / `SortableAPITrait` — the **sort** brick: `sortBy`
+    and `sortDir` parameters for list methods.
+    `registerSortParams($options, $defaultOption)` takes `option => default
+    direction` (`asc`/`desc`); `sortBy` is validated against the options and
+    `sortDir` is optional, falling back to the chosen option's default direction.
+    An unknown `sortBy` is rejected with `VALIDATION_INVALID_SORT_BY` (9991301),
+    an unknown `sortDir` with `VALIDATION_INVALID_SORT_DIR` (9991302).
+    `getSortBy()`/`getSortDir()` return the effective values (the defaults in
+    example responses). `applySort($criteria, $columns, $tieBreaker)` sets the
+    primary order from `$columns[$sortBy]` and the tie-breaker; an invalid
+    configuration (unknown default option, bad direction, an option without a
+    column) throws `ERROR_INVALID_SORT_CONFIGURATION` (9991303).
+  - **Order tie-breaker.** `Application_FilterCriteria_Database::setOrderTieBreaker()`
+    adds a secondary, ascending order field after the primary one (alone if there
+    is no primary order; never in count queries), with the primary field's quoting
+    and alias rules. Without a unique tie-breaker, rows with equal sort values page
+    nondeterministically (rows repeat or vanish between pages). In grouping
+    queries the caller must pass a column that `ONLY_FULL_GROUP_BY` accepts,
+    normally the grouped table's primary key; the criteria does not check this.
+  - **Search term escaping.** The `Application_FilterCriteria_Database` search
+    escapes `%`, `_` and the backslash in the term (`addcslashes()`), so all
+    three match literally in the `LIKE` conditions. Before, only `_` was escaped
+    and `%` acted as a wildcard. This applies to every criteria-search consumer.
 - **Composing methods from pieces:** Shared, reusable method features are
   self-contained interface+trait pairs ("pieces"), never one catch-all trait.
   See the "API Trait Composition Model (Lego Rule)" section of

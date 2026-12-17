@@ -147,6 +147,16 @@ trait PaginatedAPITrait
         return $this;
     }
 
+    public function applyCountedPagination(ArrayDataCollection $response, Application_FilterCriteria $criteria) : int
+    {
+        $count = $criteria->countItems();
+
+        $this->addPaginationResponseKeys($response, $count);
+        $this->applyPagination($criteria);
+
+        return $count;
+    }
+
     public function getPaginationKeyDescriptions() : array
     {
         return array(
