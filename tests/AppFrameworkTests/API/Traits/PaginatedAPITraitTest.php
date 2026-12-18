@@ -249,7 +249,9 @@ final class PaginatedAPITraitTest extends APITestCase
 
     /**
      * A filter applied before the call is respected by the count: the
-     * count equals the count of an identically filtered criteria instance.
+     * executed count query carries the filter condition, and the count
+     * is no greater than the unfiltered count. The SQL assertion makes
+     * the test fail when the filter is dropped, even on an empty table.
      */
     public function test_applyCountedPaginationRespectsPriorFilter() : void
     {
@@ -259,17 +261,22 @@ final class PaginatedAPITraitTest extends APITestCase
         $this->assertTrue($method->getValidationResults()->isValid());
 
         $collection = \Application\AppFactory::createMediaCollection();
+        $unfilteredCount = $collection->getFilterCriteria()->countItems();
+
+        $extension = 'zz-no-such-extension';
 
         $filtered = $collection->getFilterCriteria();
-        $filtered->selectExtension('zz-no-such-extension');
+        $filtered->selectExtension($extension);
 
         $response = ArrayDataCollection::create();
         $count = $method->applyCountedPagination($response, $filtered);
 
-        $reference = $collection->getFilterCriteria();
-        $reference->selectExtension('zz-no-such-extension');
+        $queries = $filtered->getQueries();
+        $this->assertCount(1, $queries);
+        $this->assertStringContainsString($extension, $queries[0]);
 
-        $this->assertSame($reference->countItems(), $count);
+        $this->assertSame(0, $count);
+        $this->assertLessThanOrEqual($unfilteredCount, $count);
         $this->assertSame($count, $response->getInt(PaginatedAPIInterface::KEY_TOTAL_COUNT));
     }
 
