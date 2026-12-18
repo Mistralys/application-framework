@@ -106,7 +106,8 @@ abstract class Application_FilterCriteria
     {
         $search = trim((string)$search);
 
-        if(!empty($search) && $this->search !== $search)
+        // An empty text clears an existing search.
+        if($this->search !== $search)
         {
             $this->search = $search;
             $this->handleCriteriaChanged();
@@ -123,8 +124,8 @@ abstract class Application_FilterCriteria
 
     public function setLimit(int $limit = 0, int $offset = 0) : self
     {
-        $this->offset = $limit;
-        $this->limit = $offset;
+        $this->limit = $limit;
+        $this->offset = $offset;
 
         return $this;
     }
@@ -322,6 +323,10 @@ abstract class Application_FilterCriteria
                 continue;
             }
             
+            // restore literals wherever they sit in the term, so that
+            // the minimum length applies to the restored text.
+            $term = str_replace(array_keys($literals), array_values($literals), $term);
+
             if (strlen($term) < $minLength) {
                 $this->addInfo(t(
                     'The term %1$s was ignored, search terms must be at least %2$s characters long.',
@@ -329,11 +334,6 @@ abstract class Application_FilterCriteria
                     $minLength
                 ));
                 continue;
-            }
-            
-            // restore literals
-            if(isset($literals[$term])) {
-                $term = $literals[$term];
             }
             
             $result[] = $term;

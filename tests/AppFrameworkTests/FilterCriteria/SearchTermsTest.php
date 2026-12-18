@@ -91,6 +91,79 @@ final class SearchTermsTest extends DBHelperTestCase
         );
     }
 
+    public function test_phraseWithTrailingText() : void
+    {
+        $this->assertSame(array('aa bbxx'), $this->terms('"aa bb"xx'));
+    }
+
+    public function test_phraseWithLeadingText() : void
+    {
+        $this->assertSame(array('xxaa bb'), $this->terms('xx"aa bb"'));
+    }
+
+    public function test_exactPhraseIsUnchanged() : void
+    {
+        $this->assertSame(array('aa bb'), $this->terms('"aa bb"'));
+    }
+
+    public function test_noTermLeaksPlaceholders() : void
+    {
+        foreach($this->terms('"aa bb"xx yy"cc dd" "ee ff"') as $term) {
+            $this->assertStringNotContainsString('_LIT', $term);
+        }
+    }
+
+    public function test_settingEmptySearchClearsIt() : void
+    {
+        $criteria = $this->createCriteria('alpha beta');
+        $this->assertSame(array('alpha', 'beta'), $criteria->getSearchTerms());
+
+        $criteria->setSearch('');
+        $this->assertSame(array(), $criteria->getSearchTerms());
+
+        $criteria->setSearch('alpha');
+        $criteria->setSearch('   ');
+        $this->assertSame(array(), $criteria->getSearchTerms());
+    }
+
+    public function test_clearingTheSearchRemovesItFromTheQuery() : void
+    {
+        $criteria = $this->createCriteria('alpha');
+        $criteria->setSearch('');
+        $method = new \ReflectionMethod($criteria, 'buildQuery');
+
+        $this->assertStringNotContainsString('LIKE', (string)$method->invoke($criteria, true));
+    }
+
+    public function test_changeNotificationOnlyOnRealChange() : void
+    {
+        $criteria = new class(TestDBCollection::getInstance()) extends TestDBFilterCriteria
+        {
+            public int $changes = 0;
+
+            protected function handleCriteriaChanged() : void
+            {
+                $this->changes++;
+                parent::handleCriteriaChanged();
+            }
+        };
+
+        // A single change may notify more than once, so compare against the previous count.
+        $criteria->setSearch('alpha');
+        $afterSet = $criteria->changes;
+        $this->assertGreaterThan(0, $afterSet);
+
+        $criteria->setSearch('alpha');
+        $this->assertSame($afterSet, $criteria->changes);
+
+        $criteria->setSearch('');
+        $afterClear = $criteria->changes;
+        $this->assertGreaterThan($afterSet, $afterClear);
+
+        $criteria->setSearch('  ');
+        $this->assertSame($afterClear, $criteria->changes);
+    }
+
     public function test_emptySearchYieldsNoTerms() : void
     {
         $this->assertSame(array(), $this->terms('   '));
@@ -130,15 +203,13 @@ final class SearchTermsTest extends DBHelperTestCase
     {
         $token = 'wild'.uniqid();
         $percent = $this->createTestDBRecord('Pct '.$token.' 100% sure', 'pct-'.$token);
-        $plain = $this->createTestDBRecord('Pct '.$token.' 100 sure', 'plain-'.$token);
+        $this->createTestDBRecord('Pct '.$token.' 100 sure', 'plain-'.$token);
         $underscore = $this->createTestDBRecord('Und '.$token.' a_b', 'und-'.$token);
-        $other = $this->createTestDBRecord('Und '.$token.' axb', 'other-'.$token);
+        $this->createTestDBRecord('Und '.$token.' axb', 'other-'.$token);
 
         $this->assertSame(array($percent->getID()), array_map('intval', $this->createCriteria('"100% sure" '.$token)->getIDs()));
         $this->assertSame(array($underscore->getID()), array_map('intval', $this->createCriteria('a_b '.$token)->getIDs()));
         $this->assertSame(1, $this->createCriteria('0% '.$token)->countItems());
-        $this->assertNotNull($plain);
-        $this->assertNotNull($other);
     }
 
     public function test_backslashMatchesLiterally() : void

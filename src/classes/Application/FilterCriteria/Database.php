@@ -1274,7 +1274,7 @@ abstract class Application_FilterCriteria_Database extends Application_FilterCri
     protected function buildLimit() : string
     {
         if(!$this->isCount && ($this->limit > 0 || $this->offset > 0)) {
-            return sprintf(" LIMIT %s,%s", $this->limit, $this->offset);
+            return sprintf(" LIMIT %s,%s", $this->offset, $this->limit);
         }
 
         return '';
