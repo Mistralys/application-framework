@@ -36,6 +36,38 @@ class ExceptionRenderer implements StringableInterface
         return self::create($e, $develinfo)->renderStack();
     }
 
+    /**
+     * Describes an exception and all its previous exceptions as compact
+     * plain text, one line per level, outer exception first, in the
+     * format `{class} (code {code}): {message}`.
+     *
+     * This is the compact counterpart of {@see self::renderStack()}:
+     * it contains no stack traces, no HTML and does not depend on the
+     * booted application, so it is safe to use in CLI scripts.
+     *
+     * @param Throwable $e
+     * @return string Lines separated by `\n`, without a trailing newline.
+     */
+    public static function describeChain(Throwable $e) : string
+    {
+        $lines = array();
+        $current = $e;
+
+        while($current instanceof Throwable)
+        {
+            $lines[] = sprintf(
+                '%s (code %s): %s',
+                get_class($current),
+                $current->getCode(),
+                $current->getMessage()
+            );
+
+            $current = $current->getPrevious();
+        }
+
+        return implode("\n", $lines);
+    }
+
     public function getException() : Throwable
     {
         return $this->exception;

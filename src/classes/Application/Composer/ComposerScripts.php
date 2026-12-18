@@ -20,6 +20,7 @@ use Application\Composer\KeywordGlossary\KeywordGlossaryGenerator;
 use Application\Composer\ModulesOverview\ModulesOverviewGenerator;
 use Application\Composer\RequestCacheKeys\RequestCacheKeysGenerator;
 use Application\EventHandler\OfflineEvents\Index\EventIndexer;
+use Application\ErrorDetails\ExceptionRenderer;
 use Application\Exception\ApplicationException;
 use AppUtils\FileHelper\FileInfo;
 use AppUtils\FileHelper\FolderInfo;
@@ -145,7 +146,8 @@ class ComposerScripts
                 throw $e;
             }
 
-            echo sprintf('  WARNING: %s'.PHP_EOL, $e->getMessage());
+            echo '  WARNING: Cache regeneration failed.'.PHP_EOL.
+                preg_replace('/^/m', '    ', ExceptionRenderer::describeChain($e)).PHP_EOL;
         }
 
         echo '  DONE.'.PHP_EOL;
