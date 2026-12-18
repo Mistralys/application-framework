@@ -1,0 +1,4 @@
+{
+    "extends": "/Users/smordziol/Webserver/Workspaces/hcp-editor/FENRIR/hcp-editor/tools/diff-openapi-allowlist.json",
+    "entries": []
+}
