@@ -189,6 +189,17 @@ final class SortableAPITraitTest extends APITestCase
         $this->createMethod();
     }
 
+    public function test_numericOptionNameThrows() : void
+    {
+        TestSortableMethod::$options = array('1' => SortableAPIInterface::SORT_DIR_ASC);
+        TestSortableMethod::$defaultOption = '1';
+
+        $this->expectException(APIException::class);
+        $this->expectExceptionCode(SortableAPIInterface::ERROR_INVALID_SORT_CONFIGURATION);
+
+        $this->createMethod();
+    }
+
     public function test_emptyOptionsThrow() : void
     {
         TestSortableMethod::$options = array();

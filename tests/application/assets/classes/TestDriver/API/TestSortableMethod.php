@@ -48,7 +48,7 @@ class TestSortableMethod
     /**
      * Sort options for the next created instance. Tests must reset it.
      *
-     * @var array<string,string>
+     * @var array<int|string,string>
      */
     public static array $options = array(
         'label' => SortableAPIInterface::SORT_DIR_ASC,

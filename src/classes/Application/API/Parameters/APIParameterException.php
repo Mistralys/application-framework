@@ -17,4 +17,5 @@ class APIParameterException extends APIException
     public const int ERROR_REMOVED_PARAM_RESERVED_NAME = 183108;
     public const int ERROR_REMOVED_PARAM_ALREADY_DECLARED = 183109;
     public const int ERROR_INVALID_REMOVED_PARAM_CONFIG = 183110;
+    public const int ERROR_INVALID_DESCRIPTION_FORMAT = 183111;
 }

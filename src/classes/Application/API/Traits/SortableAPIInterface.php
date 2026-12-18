@@ -58,7 +58,7 @@ interface SortableAPIInterface extends APIMethodInterface
     /**
      * Registers the `sortBy` and `sortDir` parameters.
      *
-     * @param array<string,string> $options The sortable options as `option => default direction` ({@see self::SORT_DIR_ASC} or {@see self::SORT_DIR_DESC}).
+     * @param array<int|string,string> $options The sortable options as `option => default direction` ({@see self::SORT_DIR_ASC} or {@see self::SORT_DIR_DESC}).
      * @param string $defaultOption The option used when `sortBy` is omitted. Must be one of the options.
      * @return $this
      * @throws APIException {@see self::ERROR_INVALID_SORT_CONFIGURATION} If the options are empty or invalid, or the default option is unknown.

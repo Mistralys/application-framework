@@ -380,6 +380,15 @@ reflected in `totalCount`. `applyPagination()` and `addPaginationResponseKeys()`
 public for special flows that cannot use the combined step (for example a total count
 computed from a different source).
 
+### API Parameter Descriptions — `setDescription()` vs. `appendDescription()`
+
+- **`BaseAPIParameter::setDescription()` always formats its text with `sprintf`.** A literal `%` must always be written `%%`, whether or not any arguments are passed. Text that is not a valid format string (a stray `%`, too few arguments) throws an `APIParameterException` with the code `APIParameterException::ERROR_INVALID_DESCRIPTION_FORMAT` (183111) at registration, naming the parameter; the raw text and the PHP error are in the developer details. It fails loudly instead of silently dropping the method from the method index. The formatting semantics themselves are unchanged.
+- **Appending literal text goes through `appendDescription()`.** `BaseAPIParameter::appendDescription()` adds a single space and the text to the current description (or sets it when empty) without any `sprintf` pass, so the text may contain `%` freely. Never work around `setDescription()` with `setDescription('%1$s', $text)`.
+
+### Sort Option Names Must Be Strings
+
+`SortableAPITrait::registerSortParams()` throws the sort configuration exception (`SortableAPIInterface::ERROR_INVALID_SORT_CONFIGURATION`) when an option name is not a string. PHP turns numeric-string array keys (`'1'`) into integers, so such a name would silently stop being a string; use non-numeric option names.
+
 ### Structural Consistency Across Sibling Methods
 
 When a module implements a family of related write API methods (for example,

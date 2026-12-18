@@ -196,13 +196,64 @@ abstract class BaseAPIParameter implements APIParameterInterface
     }
 
     /**
+     * Sets the description text, run through `sprintf()`.
+     *
+     * **Percent signs must be escaped:** a literal `%` has to be written
+     * as `%%`, even when no arguments are given (`'50%% off'` renders as
+     * `50% off`). A malformed format string (`'50% off'`, `'100%'`) is
+     * rejected. To add text that must not be formatted, use
+     * {@see self::appendDescription()}.
+     *
      * @param string|StringableInterface $description
      * @param mixed ...$args Optional parameters for `sprintf`.
      * @return $this
+     * @throws APIParameterException {@see APIParameterException::ERROR_INVALID_DESCRIPTION_FORMAT}
      */
     public function setDescription(string|StringableInterface $description, ...$args): self
     {
-        $this->description = sprintf(toString($description), ...$args);
+        $raw = toString($description);
+
+        try
+        {
+            $this->description = sprintf($raw, ...$args);
+        }
+        catch (\ValueError|\ArgumentCountError $e)
+        {
+            throw new APIParameterException(
+                sprintf('Invalid description format for parameter [%s].', $this->getName()),
+                sprintf(
+                    'The description text could not be formatted with `sprintf()`. A literal `%%` must be written as `%%%%`. '.
+                    'Raw text: [%s]. PHP error: %s',
+                    $raw,
+                    $e->getMessage()
+                ),
+                APIParameterException::ERROR_INVALID_DESCRIPTION_FORMAT,
+                $e
+            );
+        }
+
+        return $this;
+    }
+
+    /**
+     * Appends literal text to the description, separated by a single
+     * space. The text is not run through `sprintf()`, so a `%` stays
+     * a `%`. When the description is empty, the text becomes the
+     * description.
+     *
+     * @param string|StringableInterface $text
+     * @return $this
+     */
+    public function appendDescription(string|StringableInterface $text) : self
+    {
+        $text = toString($text);
+
+        if($this->description === '') {
+            $this->description = $text;
+        } else {
+            $this->description .= ' '.$text;
+        }
+
         return $this;
     }
 

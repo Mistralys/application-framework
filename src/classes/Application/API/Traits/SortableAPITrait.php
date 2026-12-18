@@ -33,6 +33,18 @@ trait SortableAPITrait
      */
     private array $sortOptions = array();
 
+    /**
+     * Registers the sort parameters.
+     *
+     * Option names must be strings: an integer key (which PHP also makes
+     * of a numeric-string name like `'1'`) is rejected with the sort
+     * configuration exception.
+     *
+     * @param array<int|string,string> $options Option name => default direction (integer keys are rejected).
+     * @param string $defaultOption
+     * @return $this
+     * @throws APIException {@see SortableAPIInterface::ERROR_INVALID_SORT_CONFIGURATION}
+     */
     public function registerSortParams(array $options, string $defaultOption) : self
     {
         $directions = array(SortableAPIInterface::SORT_DIR_ASC, SortableAPIInterface::SORT_DIR_DESC);
@@ -43,6 +55,13 @@ trait SortableAPITrait
 
         foreach($options as $option => $direction)
         {
+            if(!is_string($option)) {
+                throw $this->createSortConfigurationException(
+                    'Invalid sort option name',
+                    sprintf('The sort option name [%s] must be a string; numeric names such as `1` are turned into integer keys by PHP.', $option)
+                );
+            }
+
             if(!in_array($direction, $directions, true)) {
                 throw $this->createSortConfigurationException(
                     'Invalid default sort direction',
