@@ -119,7 +119,7 @@ This codebase has **well over a thousand class files** (see [Migration Status](/
 | **Context Docs** | CTX Generator (included in `composer build`) |
 | **Frontend** | CKEditor 5, Redactor (for rich-text editing) |
 | **Codebase Size** | Well over a thousand class files, mostly namespaced (see [Migration Status](/docs/agents/project-manifest/constraints.md#migration-status)) |
-| **Version** | 7.10.0 |
+| **Version** | 7.11.0 |
 
 ---
 

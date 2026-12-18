@@ -11,11 +11,18 @@ search texts that were accepted before.
 - API: Added the lookup search brick (`LookupSearchAPIInterface`/`LookupSearchAPITrait`) with the shared `SearchParamSupport`.
 - API: Added `getSearchSyntaxDescription()` to the filter criteria and lookup item base classes.
 - Filter Criteria: Fixed the phrase handling in the search text.
+- Filter Criteria: A quoted phrase followed or preceded by text (`"aa bb"xx`) no longer leaks a placeholder into the search terms.
+- Filter Criteria: `setSearch('')` now clears an existing search (behaviour change); previously an empty text was ignored.
+- Filter Criteria: `setLimit()` now stores the page size in `$limit` and the start in `$offset` (internals fix, the generated `LIMIT` clause is unchanged). Subclasses reading these properties must swap them.
 - Filter Criteria: The search text now matches `%` and `\` literally, as it already did for `_`.
 - API: Added `applyCountedPagination()` to the pagination brick: count, response keys and limit in one order-safe step.
 - API: Added the sort brick (`SortableAPIInterface`/`SortableAPITrait`) with the `sortBy` and `sortDir` parameters.
 - Filter Criteria: Added `setOrderTieBreaker()` for a deterministic order when paging non-unique sort keys.
+- API: A malformed `setDescription()` format string now throws an `APIParameterException` (`ERROR_INVALID_DESCRIPTION_FORMAT`) naming the parameter, instead of a bare `ValueError`. Output of valid descriptions is unchanged.
+- API: Added `appendDescription()` to the API parameters: appends literal text, without `sprintf()` formatting.
+- API: The sort brick now rejects non-string option names with the sort configuration exception.
 - Media: The media search now rejects search texts longer than 500 characters.
+- Error Details: Added `ExceptionRenderer::describeChain()`, a compact plain-text exception chain formatter; `clear-caches` uses it so a chained `init()` failure is no longer hidden.
 
 ### Breaking Changes
 
